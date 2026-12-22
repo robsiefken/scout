@@ -1,16 +1,18 @@
 # Scout
 
-A WordPress chatbot that reads the pages you choose in real time through a free web-scraping MCP server, then answers visitor questions from them. Version 1.2.12.
+A WordPress chatbot that reads the pages you choose in real time through free web-scraping MCP servers, then answers visitor questions from them. Version 1.2.13.
 
 ## What it does
 
-Scout adds a chat widget to the site. When a visitor asks a question, the plugin calls a web-scraping MCP server (Firecrawl or Geonode, both free without a key) for every enabled URL, reads the live page text, and answers from that text with links to the source pages.
+Scout adds a chat widget to the site. When a visitor asks a question, the plugin calls web-scraping MCP servers for every enabled URL, reads the live page text, and answers from that text with links to the source pages.
+
+Five free services work without a key: Firecrawl, Geonode, You.com, Jina AI Reader and Exa. By default Scout rotates through them: each page read goes to the next service, and the starting service moves on with every question. This adds up the free limits of all five services. If a service fails or is at its limit, the page is tried on the next service. You can also pick one service only.
 
 ## Features
 
 - Floating chat button on all public pages, or place the chat in a page with the shortcode `[scraper_chat]`.
 - Linked pages: for each enabled page, the chatbot also reads up to 3 links on the same site that it finds on that page. It reads up to 6 linked pages in total for one question. Links on a linked page are not followed.
-- Settings page (Settings > Scout): page list with on/off switches and labels, scraping service choice, optional API key, max pages per question, chat title, welcome message.
+- Settings page (Settings > Scout): page list with on/off switches and labels, scraping service choice (rotate all free services, or one of the five), optional API key for a single service, max pages per question, chat title, welcome message.
 - Test box on the settings page.
 - "Was this helpful?" thumbs up / thumbs down on every answer, with a report page (Settings > Chat Feedback).
 - Updates from this repository after the first install.
@@ -38,7 +40,7 @@ To release an update: change `Version` in `live-scraper-chatbot.php`, `LSC_VERSI
 ## Layout
 
 - `live-scraper-chatbot.php`: plugin bootstrap.
-- `includes/`: settings, MCP client, scraper, answer builder, feedback, REST routes, front-end loader, GitHub updates.
+- `includes/`: settings (service presets), MCP client, scraper (rotation and fallback), answer builder, feedback, REST routes, front-end loader, GitHub updates.
 - `assets/`: widget JS/CSS and admin JS/CSS.
 - `uninstall.php`: removes options, the feedback table and cached pages on delete.
 - `readme.txt`: WordPress plugin readme.

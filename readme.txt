@@ -4,7 +4,7 @@ Tags: chatbot, mcp, scraper, chat
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.12
+Stable tag: 1.2.13
 License: GPL-2.0-or-later
 
 A chatbot that reads the pages you choose in real time through a free web-scraping MCP server and answers visitor questions from them.
@@ -13,10 +13,12 @@ A chatbot that reads the pages you choose in real time through a free web-scrapi
 
 Scout adds a chat widget to the site. When a visitor asks a question, the plugin calls a free web-scraping MCP server (a cloud tool that runs a real browser) for every enabled URL, reads the live page text, and answers from that text with links to the source pages. The plugin also reads links on the same site that it finds on each enabled page (up to 3 linked pages from each enabled page, and 6 linked pages in total for one question).
 
+Five free services work without a key: Firecrawl, Geonode, You.com, Jina AI Reader and Exa. By default the plugin rotates through them: each page read goes to the next service, and the starting service moves on with every question. This adds up the free limits of all five services. If a service fails or is at its limit, the page is tried on the next service. You can also pick one service only.
+
 Settings (Settings > Scout):
 
 * Pages the chatbot can search: add, remove, edit or turn off URLs.
-* Web-scraping MCP server: Firecrawl or Geonode. Both work without a key. An optional free API key gives a higher limit.
+* Web-scraping MCP server: rotate all free services (default), or pick one: Firecrawl, Geonode, You.com, Jina AI Reader or Exa. All of them work without a key. An optional free API key works with a single service and gives a higher limit. Rotation mode does not use the key.
 * Chat widget: title and button label, welcome message, and on/off for the floating button.
 * Test the chatbot: ask a test question from the settings page.
 
@@ -40,6 +42,11 @@ REST endpoints:
 After the first install, WordPress checks the GitHub repository (https://github.com/robsiefken/scout) for a higher Stable tag in this readme.txt on the main branch. When there is one, the update shows on the Plugins and Updates pages, and the normal Update Now button installs it. The plugin files are at the top of the repository. A ZIP downloaded from GitHub (Code > Download ZIP) also installs as an update of the existing plugin. Updates and ZIP uploads keep the folder the plugin is installed in, so no second copy is added.
 
 == Changelog ==
+
+= 1.2.13 =
+* New: five free scraping services without a key: Firecrawl, Geonode, You.com, Jina AI Reader and Exa.
+* New: rotation mode (now the default). Each page read goes to the next service, and the starting service moves on with every question, so the free limits of all services add up. A failed read is tried on the next service.
+* New single-service choices: You.com, Jina AI Reader and Exa.
 
 = 1.2.12 =
 * The plugin files are at the top of the repository again, so a ZIP downloaded from GitHub (Code > Download ZIP) also works on a new site where Scout is not installed yet. Updates and ZIP uploads keep the folder the plugin is installed in.

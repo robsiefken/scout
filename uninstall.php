@@ -12,6 +12,7 @@ global $wpdb;
 // Options.
 delete_option( 'lsc_settings' );
 delete_option( 'lsc_db_version' );
+delete_option( 'lsc_rotate_pos' );
 
 // Feedback table.
 $lsc_table = $wpdb->prefix . 'lsc_feedback';
