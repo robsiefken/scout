@@ -1,0 +1,39 @@
+name: Release ZIP
+
+# Builds scout.zip (the live-scraper-chatbot folder) and attaches it to the
+# release, so it can be downloaded ready to upload in wp-admin.
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build scout.zip
+        run: |
+          zip -rq scout.zip live-scraper-chatbot
+          unzip -l scout.zip
+
+      - name: Attach scout.zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          TAG="$RELEASE_TAG"
+          if [ -z "$TAG" ]; then
+            TAG=$(gh release list --limit 1 --json tagName -q '.[0].tagName')
+          fi
+          if [ -z "$TAG" ]; then
+            echo "No release yet. Nothing to attach."
+            exit 0
+          fi
+          gh release upload "$TAG" scout.zip --clobber
