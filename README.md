@@ -1,6 +1,6 @@
 # Scout
 
-A WordPress chatbot that reads the pages you choose in real time through a free web-scraping MCP server, then answers visitor questions from them. Version 1.2.11.
+A WordPress chatbot that reads the pages you choose in real time through a free web-scraping MCP server, then answers visitor questions from them. Version 1.2.12.
 
 ## What it does
 
@@ -17,19 +17,18 @@ Scout adds a chat widget to the site. When a visitor asks a question, the plugin
 
 ## Install
 
-1. Make a ZIP of the `live-scraper-chatbot` folder (the ZIP must contain the folder `live-scraper-chatbot` at its top level), or copy the folder to `wp-content/plugins/live-scraper-chatbot/`.
-2. Upload the ZIP under Plugins > Add New > Upload Plugin, or activate the plugin if you copied the folder.
-3. Go to Settings > Scout and add your page URLs.
+The plugin files are at the top of this repository.
 
-A ZIP downloaded from GitHub ("Code" > "Download ZIP") has an extra top folder (`scout-main`). WordPress cannot install it on a site where Scout is not installed yet: it stops with "No valid plugins were found". Use a ZIP of the `live-scraper-chatbot` folder for a first install instead.
+- New site: download the ZIP from GitHub (Code > Download ZIP) and upload it under Plugins > Add New > Upload Plugin. WordPress installs it in the folder `scout-main`. Or use the ready-made `scout.zip` from the latest release, which installs in the folder `live-scraper-chatbot`.
+- Existing site: upload either ZIP under Plugins > Add New > Upload Plugin and click "Replace current with uploaded".
+
+Then activate Scout and add your page URLs under Settings > Scout.
 
 ## Updates
 
-The plugin checks `readme.txt` on the `main` branch for a higher `Stable tag`. When there is one, WordPress shows the update on the Plugins and Updates pages. The Update Now button downloads the repository ZIP and replaces the `live-scraper-chatbot` folder in place.
+The plugin checks `readme.txt` on the `main` branch for a higher `Stable tag`. When there is one, WordPress shows the update on the Plugins and Updates pages. The Update Now button downloads the repository ZIP and replaces the plugin folder in place. Updates and ZIP uploads keep the folder the plugin is installed in (`live-scraper-chatbot` or `scout-main`), so no second copy is added.
 
-A ZIP downloaded from GitHub ("Code" > "Download ZIP") also installs as an update: upload it under Plugins > Add New > Upload Plugin and click "Replace current with uploaded". The plugin picks its `live-scraper-chatbot` folder out of the `scout-main` top folder, so the plugin is replaced in place and no second copy is added.
-
-To release an update: change `Version` in `live-scraper-chatbot/live-scraper-chatbot.php`, `LSC_VERSION` and `Stable tag` in `live-scraper-chatbot/readme.txt`, then commit to `main`. The update is offered on the next WordPress update check, or right away when you click "Check again" on Dashboard > Updates.
+To release an update: change `Version` in `live-scraper-chatbot.php`, `LSC_VERSION` and `Stable tag` in `readme.txt`, then commit to `main`. The update is offered on the next WordPress update check, or right away when you click "Check again" on Dashboard > Updates. The `Release ZIP` workflow attaches a fresh `scout.zip` to the latest release on each push to `main`.
 
 ## REST endpoints
 
@@ -38,13 +37,12 @@ To release an update: change `Version` in `live-scraper-chatbot/live-scraper-cha
 
 ## Layout
 
-All plugin files are in the `live-scraper-chatbot` folder:
-
-- `live-scraper-chatbot/live-scraper-chatbot.php`: plugin bootstrap.
-- `live-scraper-chatbot/includes/`: settings, MCP client, scraper, answer builder, feedback, REST routes, front-end loader, GitHub updates.
-- `live-scraper-chatbot/assets/`: widget JS/CSS and admin JS/CSS.
-- `live-scraper-chatbot/uninstall.php`: removes options, the feedback table and cached pages on delete.
-- `live-scraper-chatbot/readme.txt`: WordPress plugin readme.
+- `live-scraper-chatbot.php`: plugin bootstrap.
+- `includes/`: settings, MCP client, scraper, answer builder, feedback, REST routes, front-end loader, GitHub updates.
+- `assets/`: widget JS/CSS and admin JS/CSS.
+- `uninstall.php`: removes options, the feedback table and cached pages on delete.
+- `readme.txt`: WordPress plugin readme.
+- `.github/workflows/release-zip.yml`: builds `scout.zip` and attaches it to the latest release.
 
 ## License
 

@@ -20,6 +20,8 @@ jobs:
 
       - name: Build scout.zip
         run: |
+          mkdir live-scraper-chatbot
+          cp -r live-scraper-chatbot.php uninstall.php readme.txt includes assets live-scraper-chatbot/
           zip -rq scout.zip live-scraper-chatbot
           unzip -l scout.zip
 
@@ -30,7 +32,7 @@ jobs:
         run: |
           TAG="$RELEASE_TAG"
           if [ -z "$TAG" ]; then
-            TAG=$(gh release list --limit 1 --json tagName -q '.[0].tagName')
+            TAG=$(gh release view --json tagName -q .tagName)
           fi
           if [ -z "$TAG" ]; then
             echo "No release yet. Nothing to attach."
