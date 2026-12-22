@@ -1,6 +1,8 @@
 <?php
 /**
- * Builds an answer from the question and the live page texts.
+ * Builds an answer from the live page text. It picks the best matching
+ * passages, or the steps of the page whose title matches the question,
+ * and returns them with links to the source pages.
  *
  * @package LiveScraperChatbot
  */
@@ -8,284 +10,433 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Finds the sentences that best match the question in the scraped pages.
- * No AI model is needed: the answer is made of lines from the pages.
+ * Answer builder.
  */
 class LSC_Answer {
 
 	/**
-	 * Common words that should not drive the match.
+	 * Words that do not help to find the right passage.
 	 *
-	 * @var string[]
+	 * @var array
 	 */
-	private static $stop = array(
-		'a', 'an', 'the', 'and', 'or', 'but', 'if', 'then', 'than', 'so', 'of', 'to', 'in', 'on', 'at', 'by', 'for', 'with', 'from', 'as', 'is', 'are', 'was', 'were', 'be', 'been', 'being', 'am', 'do', 'does', 'did', 'done', 'have', 'has', 'had', 'can', 'could', 'will', 'would', 'shall', 'should', 'may', 'might', 'must', 'i', 'me', 'my', 'we', 'our', 'you', 'your', 'he', 'she', 'it', 'its', 'they', 'them', 'their', 'this', 'that', 'these', 'those', 'there', 'here', 'what', 'which', 'who', 'whom', 'whose', 'when', 'where', 'why', 'how', 'about', 'into', 'over', 'after', 'before', 'between', 'under', 'above', 'also', 'just', 'very', 'more', 'most', 'some', 'any', 'all', 'not', 'no', 'yes', 'please', 'tell', 'know', 'need', 'want', 'like', 'get', 'got', 'make', 'made', 'take', 'give', 'find', 'show', 'explain', 'describe', 'mean', 'means', 'meaning', 'much', 'many', 'long', 'often', 'use', 'using', 'used', 'one', 'two', 'three', 'first', 'second', 'next', 'last', 'other', 'another', 'same', 'such', 'only', 'own', 'too', 'both', 'each', 'few', 'through', 'during', 'without', 'within', 'upon', 'per', 'via', 'etc',
+	private static $stop_words = array(
+		'the', 'and', 'for', 'you', 'your', 'yours', 'are', 'how', 'what', 'when', 'where', 'which', 'who', 'why',
+		'can', 'could', 'would', 'should', 'does', 'did', 'with', 'from', 'that', 'this', 'these', 'those', 'have',
+		'has', 'had', 'was', 'were', 'will', 'into', 'about', 'there', 'their', 'they', 'them', 'then', 'than',
+		'not', 'but', 'all', 'any', 'our', 'out', 'get', 'got', 'set', 'use', 'using', 'need', 'needs', 'want',
+		'please', 'tell', 'show', 'give', 'find', 'know', 'like', 'just', 'also', 'some', 'more', 'most', 'very',
+		'much', 'many', 'one', 'two', 'its', 'my', 'me', 'we', 'us', 'do', 'is', 'be', 'to', 'of', 'in', 'on',
+		'at', 'by', 'or', 'an', 'if', 'so', 'no', 'yes', 'as', 'up', 'it', 'he', 'she', 'his', 'her', 'am',
 	);
 
 	/**
-	 * Build the answer.
+	 * Make the answer.
 	 *
 	 * @param string $question Visitor question.
 	 * @param array  $pages    Pages: {url, label, title, text, cached}.
-	 * @return array {answer: string, sources: array[]}
+	 * @return array {answer, sources: array[]}
 	 */
 	public static function build( $question, $pages ) {
 		$terms = self::terms( $question );
-		$items = array();
+		$rank  = self::rank( $terms, $pages );
 
-		foreach ( $pages as $page ) {
-			$page_terms = array_flip( self::terms( $page['title'] . ' ' . $page['label'] ) );
-			$text       = (string) $page['text'];
-			$paragraphs = preg_split( '/\n\s*\n/', $text );
-			$pos        = 0;
-
-			foreach ( $paragraphs as $paragraph ) {
-				$paragraph = trim( $paragraph );
-				if ( '' === $paragraph ) {
-					$pos++;
-					continue;
-				}
-				$sentences = self::sentences( $paragraph );
-				foreach ( $sentences as $sentence ) {
-					$sentence = trim( $sentence );
-					if ( '' === $sentence ) {
-						$pos++;
-						continue;
-					}
-					$len = function_exists( 'mb_strlen' ) ? mb_strlen( $sentence ) : strlen( $sentence );
-					if ( $len < 25 || $len > 600 ) {
-						$pos++;
-						continue;
-					}
-					$s_words = array_flip( self::words( $sentence ) );
-					$hits    = array();
-					$score   = 0.0;
-					foreach ( $terms as $term => $weight ) {
-						if ( isset( $s_words[ $term ] ) ) {
-							$hits[] = $term;
-							$score += $weight;
-						} elseif ( strlen( $term ) >= 5 && false !== strpos( $sentence, $term ) ) {
-							$hits[] = $term;
-							$score += $weight * 0.6;
-						}
-					}
-					if ( ! $hits ) {
-						$pos++;
-						continue;
-					}
-					$title_hits = array();
-					foreach ( $terms as $term => $weight ) {
-						if ( isset( $page_terms[ $term ] ) ) {
-							$title_hits[] = $term;
-						}
-					}
-					$need    = count( $terms ) > 1 ? min( 3, max( 2, (int) ceil( count( $terms ) * 0.4 ) ) ) : 1;
-					$matched = count( $hits ) + 0.5 * count( array_intersect( $hits, $title_hits ) );
-					if ( count( $terms ) > 1 && $matched >= 2.5 ) {
-						$score *= 1.25; // Reward a match on more than one question word.
-					}
-					if ( count( $hits ) >= $need && $score >= 4.2 ) {
-						$items[] = array(
-							'url'     => $page['url'],
-							'title'   => $page['title'],
-							'label'   => $page['label'],
-							'text'    => $sentence,
-							'score'   => $score,
-							'pos'     => $pos,
-							'cached'  => ! empty( $page['cached'] ),
-							'page'    => md5( $page['url'] ),
-						);
-					}
-					$pos++;
-				}
-			}
+		if ( empty( $rank ) ) {
+			return self::not_found( $pages );
 		}
 
-		usort(
-			$items,
-			function ( $a, $b ) {
-				if ( $a['score'] === $b['score'] ) {
-					return $a['pos'] - $b['pos'];
-				}
-				return ( $a['score'] < $b['score'] ) ? 1 : -1;
-			}
-		);
+		$top_item  = $rank[0];
+		$top_pi    = $top_item['page'];
+		$top_title = isset( $top_item['title'] ) ? (float) $top_item['title'] : 0.0;
+		$top_score = (float) $top_item['score'];
 
-		$top = array_slice( $items, 0, 3 );
+		// If the best page has a strong title match and has numbered steps, show its steps first.
+		$steps_text  = ( $top_title >= 0.5 ) ? self::steps( $pages[ $top_pi ]['text'] ) : '';
+		$steps_first = '' !== $steps_text;
 
-		// A quick guide question that did not match: show the first lines of the page.
-		if ( empty( $top ) && in_array( 'guide', $terms, true ) ) {
-			foreach ( $pages as $page ) {
-				$first = self::first_sentences( $page['text'], 2 );
-				if ( $first ) {
-					$top = array(
-						array(
-							'url'    => $page['url'],
-							'title'  => $page['title'],
-							'label'  => $page['label'],
-							'text'   => $first,
-							'score'  => 1,
-							'pos'    => 0,
-							'cached' => ! empty( $page['cached'] ),
-							'page'   => md5( $page['url'] ),
-						),
-					);
-					break;
-				}
-			}
+		$chosen     = array();
+		$per_page   = array();
+		$seen_chunk = array();
+
+		if ( $steps_first ) {
+			$chosen[]   = array( 'page' => $top_pi, 'chunk' => $steps_text, 'full' => true );
+			$per_page[ $top_pi ] = 2;
+			$seen_chunk[ md5( $top_item['chunk'] ) ] = true;
 		}
 
-		if ( empty( $top ) ) {
-			return array(
-				'answer'  => 'I could not find this on the pages I can read. Try other words, or ask about one of these pages: ' . implode( ', ', wp_list_pluck( $pages, 'title' ) ) . '.',
-				'sources' => array(),
-			);
-		}
-
-		$parts   = array();
-		$sources = array();
-		$lines   = 0;
-
-		foreach ( $top as $item ) {
-			$text = $item['text'];
-			if ( $lines >= 2 ) {
+		foreach ( $rank as $item ) {
+			if ( count( $chosen ) >= 3 ) {
 				break;
 			}
-			$parts[] = $text;
-			$lines++;
-			$sources[] = array(
-				'title'  => $item['title'],
-				'label'  => $item['label'],
-				'url'    => $item['url'],
-				'cached' => $item['cached'],
-			);
+			$pi = $item['page'];
+
+			// The steps already cover the title-matched page.
+			if ( $steps_first && $pi === $top_pi ) {
+				continue;
+			}
+
+			// Other pages need a solid match, or a page title that matches the question.
+			$title_ok = isset( $item['title'] ) && $item['title'] >= 0.5;
+			if ( $item['score'] < max( 0.05, $top_score * 0.3 ) && ! $title_ok ) {
+				if ( ! $steps_first ) {
+					break;
+				}
+				continue;
+			}
+
+			$hash  = md5( $item['chunk'] );
+			$count = isset( $per_page[ $pi ] ) ? $per_page[ $pi ] : 0;
+			if ( $count >= 2 || isset( $seen_chunk[ $hash ] ) ) {
+				continue;
+			}
+			$per_page[ $pi ]     = $count + 1;
+			$seen_chunk[ $hash ] = true;
+			$chosen[]            = $item;
 		}
 
-		$answer = implode( "\n\n", array_unique( $parts ) );
-		return array(
-			'answer'  => $answer,
-			'sources' => array_values( self::unique_sources( $sources ) ),
-		);
-	}
-
-	/**
-	 * Remove duplicate sources (same URL), keeping the first.
-	 *
-	 * @param array $sources Sources.
-	 * @return array
-	 */
-	private static function unique_sources( $sources ) {
-		$out = array();
-		foreach ( $sources as $source ) {
-			$key = $source['url'];
-			if ( ! isset( $out[ $key ] ) ) {
-				$out[ $key ] = array(
-					'title'  => $source['title'],
-					'label'  => $source['label'],
-					'url'    => $source['url'],
-					'cached' => $source['cached'],
+		$lines   = array();
+		$sources = array();
+		$n       = 1;
+		foreach ( $chosen as $item ) {
+			$page    = $pages[ $item['page'] ];
+			$snippet = ! empty( $item['full'] ) ? self::cut( $item['chunk'], 900 ) : self::snippet( $item['chunk'], $terms );
+			if ( '' === $snippet ) {
+				continue;
+			}
+			$lines[] = ( $steps_first && 1 === $n ) ? $snippet : ( $n . '. ' . $snippet );
+			$n++;
+			$key = $page['url'];
+			if ( ! isset( $sources[ $key ] ) ) {
+				$sources[ $key ] = array(
+					'title'  => $page['title'],
+					'url'    => $page['url'],
+					'cached' => ! empty( $page['cached'] ),
 				);
 			}
 		}
-		return $out;
+
+		if ( empty( $lines ) ) {
+			return self::not_found( $pages );
+		}
+
+		$answer = $steps_first
+			? 'Here are the steps from ' . $pages[ $top_pi ]['title'] . ":\n\n" . implode( "\n\n", $lines )
+			: "Here is what I found in the pages I read:\n\n" . implode( "\n\n", $lines );
+
+		return array(
+			'answer'  => $answer,
+			'sources' => array_values( $sources ),
+		);
 	}
 
 	/**
-	 * First sentences of a page for the guide fallback.
+	 * Reply when no passage matched the question.
+	 *
+	 * @param array $pages Pages.
+	 * @return array {answer, sources}
+	 */
+	private static function not_found( $pages ) {
+		$n      = count( $pages );
+		$titles = array();
+		foreach ( array_slice( $pages, 0, 5 ) as $p ) {
+			$titles[] = $p['title'];
+		}
+		$text  = 'I could not find an answer to that on the pages I checked (' . $n . ' ' . ( 1 === $n ? 'page' : 'pages' ) . ' read live). Please try other words';
+		$text .= $titles ? ', or ask about a topic on these pages: ' . implode( ', ', $titles ) . '.' : '.';
+		return array(
+			'answer'  => $text,
+			'sources' => array(),
+		);
+	}
+
+	/**
+	 * Find a run of numbered steps in a page.
 	 *
 	 * @param string $text Page text.
-	 * @param int    $max  Max sentences.
-	 * @return string
+	 * @return string The steps, one per line. Empty when the page has no step list.
 	 */
-	private static function first_sentences( $text, $max ) {
-		$paragraphs = preg_split( '/\n\s*\n/', (string) $text );
-		$out        = array();
-		foreach ( $paragraphs as $paragraph ) {
-			foreach ( self::sentences( $paragraph ) as $sentence ) {
-				$sentence = trim( $sentence );
-				$len      = function_exists( 'mb_strlen' ) ? mb_strlen( $sentence ) : strlen( $sentence );
-				if ( $len < 40 || $len > 400 ) {
-					continue;
+	private static function steps( $text ) {
+		$blocks  = preg_split( '/\n\s*\n+/', (string) $text );
+		$runs    = array();
+		$current = array();
+
+		foreach ( (array) $blocks as $block ) {
+			$block = trim( preg_replace( '/\s+/', ' ', (string) $block ) );
+			if ( '' === $block ) {
+				continue;
+			}
+			if ( strlen( $block ) <= 500 && preg_match( '/^\(?0?\d{1,2}[.)]\s+\S/', $block ) ) {
+				$current[] = $block;
+			} else {
+				if ( count( $current ) >= 2 ) {
+					$runs[] = $current;
 				}
-				$out[] = $sentence;
-				if ( count( $out ) >= $max ) {
-					break 2;
-				}
+				$current = array();
 			}
 		}
-		return implode( ' ', $out );
+		if ( count( $current ) >= 2 ) {
+			$runs[] = $current;
+		}
+		if ( empty( $runs ) ) {
+			return '';
+		}
+
+		// Use the longest run of steps.
+		usort(
+			$runs,
+			function ( $a, $b ) {
+				return count( $b ) - count( $a );
+			}
+		);
+		return implode( "\n", $runs[0] );
 	}
 
 	/**
-	 * Split a paragraph into sentences.
-	 *
-	 * @param string $text Paragraph.
-	 * @return string[]
-	 */
-	private static function sentences( $text ) {
-		$text  = trim( (string) $text );
-		$lines = preg_split( '/\n/', $text );
-		$out   = array();
-		foreach ( $lines as $line ) {
-			$line = trim( $line );
-			if ( '' === $line ) {
-				continue;
-			}
-			if ( preg_match( '/^[-*\x{2022}]\s+/u', $line ) || preg_match( '/^\d+[.)]\s+/', $line ) ) {
-				$out[] = $line; // A list item is already one thought.
-				continue;
-			}
-			$parts = preg_split( '/(?<=[.!?])\s+(?=[A-Z0-9\x{201C}"\x{2018}\'\x{2014}])/u', $line );
-			foreach ( $parts as $part ) {
-				$out[] = trim( $part );
-			}
-		}
-		return array_values( array_filter( $out, 'strlen' ) );
-	}
-
-	/**
-	 * Question terms with weights (rarer words in the site get more weight).
+	 * Pick question terms and their weights.
 	 *
 	 * @param string $question Question.
 	 * @return array term => weight
 	 */
 	private static function terms( $question ) {
-		$out = array();
-		foreach ( self::words( $question ) as $word ) {
-			if ( isset( $out[ $word ] ) ) {
+		$q     = strtolower( remove_accents( (string) $question ) );
+		$q     = preg_replace( '/[^a-z0-9\s\-]/', ' ', $q );
+		$parts = preg_split( '/\s+/', trim( (string) $q ) );
+		$out   = array();
+
+		foreach ( (array) $parts as $part ) {
+			$part = trim( (string) $part, '-' );
+			$len  = function_exists( 'mb_strlen' ) ? mb_strlen( $part ) : strlen( $part );
+			if ( '' === $part || $len < 2 || in_array( $part, self::$stop_words, true ) ) {
 				continue;
 			}
-			$w = 2.4;
-			if ( 'guide' === $word ) {
-				$w = 1.2;
+			$out[ $part ] = isset( $out[ $part ] ) ? $out[ $part ] + 1 : 1;
+		}
+
+		// If every word was a stop word, keep the words anyway.
+		if ( empty( $out ) ) {
+			foreach ( (array) $parts as $part ) {
+				$part = trim( (string) $part, '-' );
+				$len  = function_exists( 'mb_strlen' ) ? mb_strlen( $part ) : strlen( $part );
+				if ( $len >= 2 ) {
+					$out[ $part ] = 1;
+				}
 			}
-			$out[ $word ] = $w;
+		}
+
+		// Longer words are usually more important.
+		foreach ( $out as $term => $count ) {
+			$len          = function_exists( 'mb_strlen' ) ? mb_strlen( $term ) : strlen( $term );
+			$out[ $term ] = $count * ( 1 + min( 1.2, $len / 12 ) );
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Split a page into small passages.
+	 *
+	 * @param string $text Page text.
+	 * @return array
+	 */
+	private static function chunks( $text ) {
+		$blocks = preg_split( '/\n\s*\n+/', (string) $text );
+		$out    = array();
+		foreach ( (array) $blocks as $block ) {
+			$block = trim( preg_replace( '/\s+/', ' ', (string) $block ) );
+			if ( strlen( $block ) < 25 ) {
+				continue;
+			}
+			if ( strlen( $block ) <= 500 ) {
+				$out[] = $block;
+				continue;
+			}
+			$sentences = preg_split( '/(?<=[.!?])\s+/', $block );
+			$buf       = '';
+			foreach ( (array) $sentences as $sentence ) {
+				if ( '' !== $buf && strlen( $buf ) + strlen( $sentence ) > 420 ) {
+					$out[] = trim( $buf );
+					$buf   = '';
+				}
+				$buf .= ( '' === $buf ? '' : ' ' ) . $sentence;
+			}
+			if ( strlen( trim( $buf ) ) >= 25 ) {
+				$out[] = trim( $buf );
+			}
 		}
 		return $out;
 	}
 
 	/**
-	 * Words of a text: lower case, no stop words, short words dropped.
+	 * Match a term against text, with simple stems for common endings.
 	 *
-	 * @param string $text Text.
-	 * @return string[]
+	 * For example "schedule" also finds "scheduling" and "scheduled".
+	 *
+	 * @param string $hay  Lower-case text with a space at each end.
+	 * @param string $term Question term.
+	 * @return int Number of matches.
 	 */
-	private static function words( $text ) {
-		$text  = function_exists( 'mb_strtolower' ) ? mb_strtolower( wp_strip_all_tags( (string) $text ), 'UTF-8' ) : strtolower( (string) $text );
-		$text  = preg_replace( '/[^\p{L}\p{N}\- ]+/u', ' ', $text );
-		$parts = preg_split( '/\s+/', (string) $text );
-		$out   = array();
-		foreach ( (array) $parts as $word ) {
-			$word = trim( (string) $word, '-' );
-			if ( '' === $word || isset( self::$stop[0] ) && in_array( $word, self::$stop, true ) ) {
-				continue;
-			}
-			$len = function_exists( 'mb_strlen' ) ? mb_strlen( $word ) : strlen( $word );
-			if ( $len < 3 ) {
-				continue;
-			}
-			$out[] = $word;
+	private static function term_hits( $hay, $term ) {
+		$needles = array( $term );
+		$len     = strlen( $term );
+		if ( $len >= 4 && 's' === substr( $term, -1 ) ) {
+			$needles[] = substr( $term, 0, -1 );
 		}
-		return $out;
+		if ( $len >= 6 && 'e' === substr( $term, -1 ) ) {
+			$needles[] = substr( $term, 0, -1 );
+		}
+		if ( $len >= 6 && 'ing' === substr( $term, -3 ) ) {
+			$needles[] = substr( $term, 0, -3 );
+		}
+		if ( $len >= 5 && 'ed' === substr( $term, -2 ) ) {
+			$needles[] = substr( $term, 0, -2 );
+		}
+		$max = 0;
+		foreach ( array_unique( $needles ) as $needle ) {
+			if ( strlen( $needle ) >= 3 ) {
+				$max = max( $max, substr_count( $hay, $needle ) );
+			}
+		}
+		return $max;
+	}
+
+	/**
+	 * Score every passage against the question, best first.
+	 *
+	 * @param array $terms Question terms and weights.
+	 * @param array $pages Pages.
+	 * @return array List of {page, chunk, score, title}
+	 */
+	private static function rank( $terms, $pages ) {
+		$total  = array_sum( $terms );
+		$scored = array();
+
+		if ( $total <= 0 ) {
+			return $scored;
+		}
+
+		foreach ( $pages as $pi => $page ) {
+			$title_hay = ' ' . preg_replace( '/[^a-z0-9\s\-]/', ' ', strtolower( remove_accents( $page['title'] . ' ' . ( isset( $page['label'] ) ? $page['label'] : '' ) ) ) ) . ' ';
+			$hits      = 0;
+			foreach ( $terms as $term => $weight ) {
+				if ( self::term_hits( $title_hay, $term ) > 0 ) {
+					$hits += $weight;
+				}
+			}
+			// How much of the question the page title (or label) covers: 0 to 1.
+			$title_match = min( 1.0, $hits / $total );
+
+			foreach ( self::chunks( $page['text'] ) as $chunk ) {
+				$hay       = ' ' . preg_replace( '/[^a-z0-9\s\-]/', ' ', strtolower( remove_accents( $chunk ) ) ) . ' ';
+				$chunk_hits = 0;
+				$extra     = 0;
+				foreach ( $terms as $term => $weight ) {
+					$count = self::term_hits( $hay, $term );
+					if ( $count > 0 ) {
+						$chunk_hits += $weight;
+						$extra      += $weight * ( 1 + log( 1 + min( $count, 6 ) ) );
+					}
+				}
+				if ( $chunk_hits <= 0 ) {
+					continue;
+				}
+				$score = ( ( $chunk_hits / $total ) * 2 ) + ( $extra / 10 ) + ( 2.0 * $title_match );
+
+				// Very short passages (headings, menu labels) are weaker answers.
+				if ( strlen( $chunk ) < 70 ) {
+					$score *= 0.5;
+				}
+
+				$scored[] = array(
+					'page'  => $pi,
+					'chunk' => $chunk,
+					'score' => $score,
+					'title' => $title_match,
+				);
+			}
+		}
+
+		// Pages whose title matches the question come first, best title match first.
+		// Inside one page (or between pages without a title match), the passage score decides.
+		usort(
+			$scored,
+			function ( $a, $b ) {
+				$pa = ( $a['title'] >= 0.5 ) ? $a['title'] : 0.0;
+				$pb = ( $b['title'] >= 0.5 ) ? $b['title'] : 0.0;
+				if ( $pa !== $pb ) {
+					return ( $pa < $pb ) ? 1 : -1;
+				}
+				if ( $a['score'] === $b['score'] ) {
+					return 0;
+				}
+				return ( $a['score'] < $b['score'] ) ? 1 : -1;
+			}
+		);
+
+		return $scored;
+	}
+
+	/**
+	 * Short readable excerpt around the best sentence of a passage.
+	 *
+	 * @param string $chunk Passage.
+	 * @param array  $terms Question terms.
+	 * @param int    $limit Max length.
+	 * @return string
+	 */
+	private static function snippet( $chunk, $terms, $limit = 330 ) {
+		$sentences = preg_split( '/(?<=[.!?])\s+/', trim( (string) $chunk ) );
+		if ( ! is_array( $sentences ) || count( $sentences ) <= 1 ) {
+			return self::cut( trim( (string) $chunk ), $limit );
+		}
+
+		$best       = 0;
+		$best_score = -1;
+		foreach ( $sentences as $i => $sentence ) {
+			$hay   = ' ' . preg_replace( '/[^a-z0-9\s\-]/', ' ', strtolower( remove_accents( $sentence ) ) ) . ' ';
+			$score = 0;
+			foreach ( $terms as $term => $weight ) {
+				if ( self::term_hits( $hay, $term ) > 0 ) {
+					$score += $weight;
+				}
+			}
+			if ( $score > $best_score ) {
+				$best_score = $score;
+				$best       = $i;
+			}
+		}
+
+		$out = $sentences[ $best ];
+		$i   = $best - 1;
+		while ( $i >= 0 && strlen( $out ) + strlen( $sentences[ $i ] ) + 1 <= $limit ) {
+			$out = $sentences[ $i ] . ' ' . $out;
+			$i--;
+		}
+		$j = $best + 1;
+		while ( $j < count( $sentences ) && strlen( $out ) + strlen( $sentences[ $j ] ) + 1 <= $limit ) {
+			$out .= ' ' . $sentences[ $j ];
+			$j++;
+		}
+
+		return self::cut( $out, $limit );
+	}
+
+	/**
+	 * Cut text to a length, on a word boundary when possible.
+	 *
+	 * @param string $text  Text.
+	 * @param int    $limit Max length.
+	 * @return string
+	 */
+	private static function cut( $text, $limit ) {
+		$text = trim( (string) $text );
+		$len  = function_exists( 'mb_strlen' ) ? mb_strlen( $text ) : strlen( $text );
+		if ( $len <= $limit ) {
+			return $text;
+		}
+		$short = function_exists( 'mb_substr' ) ? mb_substr( $text, 0, $limit - 1 ) : substr( $text, 0, $limit - 1 );
+		$space = strrpos( $short, ' ' );
+		if ( false !== $space && $space > $limit * 0.6 ) {
+			$short = substr( $short, 0, $space );
+		}
+		return rtrim( $short, " ,;:." ) . '…';
 	}
 }
