@@ -49,7 +49,7 @@ class LSC_Updates {
 	public static function remote_version() {
 		// The time value skips the GitHub content cache (5 minutes), so a new
 		// version shows on the first update check after a push.
-		$url = 'https://raw.githubusercontent.com/' . self::REPO . '/' . self::BRANCH . '/readme.txt?nocache=' . time();
+		$url = 'https://raw.githubusercontent.com/' . self::REPO . '/' . self::BRANCH . '/' . self::FOLDER . '/readme.txt?nocache=' . time();
 		$res = wp_remote_get(
 			$url,
 			array(
@@ -142,30 +142,37 @@ class LSC_Updates {
 	}
 
 	/**
-	 * Give the unpacked update the folder name that WordPress expects.
+	 * Make sure the unpacked package has the folder name that WordPress expects.
 	 *
-	 * The GitHub ZIP has a folder named scout-main. WordPress would install it
-	 * as a second plugin next to live-scraper-chatbot. Rename that folder to
-	 * live-scraper-chatbot so the update replaces the plugin in place.
+	 * GitHub ZIPs have a wrapper folder (scout-main) with the plugin in a
+	 * live-scraper-chatbot folder inside it. WordPress would not find the
+	 * plugin there. This picks the inner live-scraper-chatbot folder for both
+	 * plugin updates and ZIP uploads, so the plugin is replaced in place and
+	 * no second copy is installed.
+	 *
+	 * Older ZIPs with the plugin files at the top of the wrapper folder
+	 * (scout-main/live-scraper-chatbot.php) are renamed to live-scraper-chatbot
+	 * on updates.
 	 *
 	 * @param string $source        Folder with the unpacked files.
 	 * @param string $remote_source Working folder.
 	 * @param object $upgrader      Upgrader object.
-	 * @param array  $hook_extra    Extra data about the update.
+	 * @param array  $hook_extra    Extra data about the update or install.
 	 * @return string
 	 */
 	public static function fix_source( $source, $remote_source, $upgrader, $hook_extra = array() ) {
 		global $wp_filesystem;
 
-		if ( ! is_array( $hook_extra ) ) {
+		if ( is_wp_error( $source ) || ! is_array( $hook_extra ) ) {
 			return $source;
 		}
 
-		// Only for an update of this plugin.
-		$basename = plugin_basename( LSC_FILE );
-		$ours     = ( isset( $hook_extra['plugin'] ) && $hook_extra['plugin'] === $basename )
+		// An update of this plugin, or a plugin ZIP upload.
+		$basename   = plugin_basename( LSC_FILE );
+		$is_update  = ( isset( $hook_extra['plugin'] ) && $hook_extra['plugin'] === $basename )
 			|| ( isset( $hook_extra['plugins'] ) && is_array( $hook_extra['plugins'] ) && in_array( $basename, $hook_extra['plugins'], true ) );
-		if ( ! $ours ) {
+		$is_install = isset( $hook_extra['type'], $hook_extra['action'] ) && 'plugin' === $hook_extra['type'] && 'install' === $hook_extra['action'];
+		if ( ! $is_update && ! $is_install ) {
 			return $source;
 		}
 
@@ -173,10 +180,16 @@ class LSC_Updates {
 		if ( self::FOLDER === basename( untrailingslashit( $source ) ) ) {
 			return $source;
 		}
-		if ( ! file_exists( $source . 'live-scraper-chatbot.php' ) ) {
-			return $source;
+
+		// Repository ZIP: wrapper folder (for example scout-main) with live-scraper-chatbot inside.
+		if ( file_exists( $source . self::FOLDER . '/live-scraper-chatbot.php' ) ) {
+			return $source . self::FOLDER . '/';
 		}
 
+		// Flat ZIP (older layout) on an update: rename the wrapper folder.
+		if ( ! $is_update || ! file_exists( $source . 'live-scraper-chatbot.php' ) ) {
+			return $source;
+		}
 		$new_source = trailingslashit( dirname( untrailingslashit( $source ) ) ) . self::FOLDER;
 		if ( ! $wp_filesystem || ! $wp_filesystem->move( $source, $new_source, true ) ) {
 			return $source;
