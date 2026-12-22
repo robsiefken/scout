@@ -47,7 +47,9 @@ class LSC_Updates {
 	 * @return string Empty string when the repository cannot be read.
 	 */
 	public static function remote_version() {
-		$url = 'https://raw.githubusercontent.com/' . self::REPO . '/' . self::BRANCH . '/readme.txt';
+		// The time value skips the GitHub content cache (5 minutes), so a new
+		// version shows on the first update check after a push.
+		$url = 'https://raw.githubusercontent.com/' . self::REPO . '/' . self::BRANCH . '/readme.txt?nocache=' . time();
 		$res = wp_remote_get(
 			$url,
 			array(
