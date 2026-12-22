@@ -1,137 +1,203 @@
+/**
+ * Scout - settings page: URL list rows, scraping service info, test box.
+ */
 (function () {
 	'use strict';
 
-	var tbody = document.getElementById('lsc-url-rows');
-	var addBtn = document.getElementById('lsc-add-url');
+	var cfg = window.LSC_ADMIN || {};
+	var presets = cfg.presets || {};
+	var nextIndex = 0;
 
-	function nextIndex() {
-		var rows = tbody.querySelectorAll('.lsc-url-row');
-		var max = -1;
-		for (var i = 0; i < rows.length; i++) {
-			var inputs = rows[i].querySelectorAll('input[name]');
-			for (var j = 0; j < inputs.length; j++) {
-				var m = inputs[j].name.match(/\[(\d+)\]/);
-				if (m) {
-					var n = parseInt(m[1], 10);
-					if (n > max) {
-						max = n;
-					}
-				}
-			}
+	function ready(fn) {
+		if (document.readyState === 'loading') {
+			document.addEventListener('DOMContentLoaded', fn);
+		} else {
+			fn();
 		}
-		return max + 1;
 	}
 
-	function wireRow(row) {
-		var remove = row.querySelector('.lsc-url-remove');
-		if (remove) {
-			remove.addEventListener('click', function () {
-				var rows = tbody.querySelectorAll('.lsc-url-row');
-				if (rows.length <= 1) {
-					// Keep one empty row so the page is not left blank.
-					row.querySelectorAll('input[type="text"]').forEach(function (inp) {
-						inp.value = '';
-					});
-					var cb = row.querySelector('.lsc-url-enabled');
-					if (cb) {
-						cb.checked = true;
+	ready(function () {
+		var rows = document.getElementById('lsc-url-rows');
+		var template = document.getElementById('lsc-url-template');
+		var addBtn = document.getElementById('lsc-add-url');
+		var emptyNote = document.getElementById('lsc-empty-note');
+		var table = document.getElementById('lsc-url-table');
+
+		if (rows && template) {
+			// Start the counter after the highest row index that is already on the page.
+			var existing = rows.querySelectorAll('input[name]');
+			for (var i = 0; i < existing.length; i++) {
+				var m = /\[urls\]\[(\d+)\]/.exec(existing[i].name);
+				if (m) {
+					nextIndex = Math.max(nextIndex, parseInt(m[1], 10) + 1);
+				}
+			}
+
+			function refreshEmpty() {
+				if (emptyNote) {
+					emptyNote.style.display = rows.children.length ? 'none' : '';
+				}
+			}
+
+			if (addBtn) {
+				addBtn.addEventListener('click', function () {
+					var fragment = template.content.cloneNode(true);
+					var html = fragment.firstElementChild.outerHTML.replace(/__i__/g, String(nextIndex));
+					nextIndex++;
+					var holder = document.createElement('tbody');
+					holder.innerHTML = html;
+					var row = holder.firstElementChild;
+					rows.appendChild(row);
+					refreshEmpty();
+					var urlInput = row.querySelector('input[type="url"]');
+					if (urlInput) {
+						urlInput.focus();
 					}
+				});
+			}
+
+			if (table) {
+				table.addEventListener('click', function (event) {
+					var target = event.target;
+					if (target && target.classList && target.classList.contains('lsc-remove-url')) {
+						var row = target.closest('tr');
+						if (row) {
+							row.parentNode.removeChild(row);
+							refreshEmpty();
+						}
+					}
+				});
+			}
+
+			refreshEmpty();
+		}
+
+		// Scraping service: update the help text and the endpoint/tool summary.
+		var presetSelect = document.getElementById('lsc-mcp-preset');
+		var help = document.getElementById('lsc-preset-help');
+		var endpointPreview = document.getElementById('lsc-endpoint-preview');
+		var toolPreview = document.getElementById('lsc-tool-preview');
+
+		function refreshPreset() {
+			var p = presets[presetSelect.value] || {};
+			if (help) {
+				help.textContent = p.help || '';
+			}
+			if (endpointPreview) {
+				endpointPreview.textContent = p.endpoint || '(not set)';
+			}
+			if (toolPreview) {
+				toolPreview.textContent = p.tool || '(not set)';
+			}
+		}
+
+		if (presetSelect) {
+			presetSelect.addEventListener('change', refreshPreset);
+		}
+
+		// Test box.
+		var testBtn = document.getElementById('lsc-test-btn');
+		var testInput = document.getElementById('lsc-test-question');
+		var testStatus = document.getElementById('lsc-test-status');
+		var testResult = document.getElementById('lsc-test-result');
+
+		if (testBtn && testInput && testResult && cfg.restUrl) {
+			var runTest = function () {
+				var question = testInput.value.trim();
+				if (question.length < 2) {
+					testInput.focus();
 					return;
 				}
-				row.parentNode.removeChild(row);
+				testBtn.disabled = true;
+				testResult.hidden = true;
+				testResult.innerHTML = '';
+				if (testStatus) {
+					testStatus.textContent = 'Reading the pages live\u2026';
+				}
+
+				fetch(cfg.restUrl, {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ question: question })
+				})
+					.then(function (response) {
+						return response.json().then(
+							function (json) {
+								return { ok: response.ok, json: json || {} };
+							},
+							function () {
+								return { ok: false, json: {} };
+							}
+						);
+					})
+					.then(function (result) {
+						var json = result.json || {};
+						testResult.hidden = false;
+
+						if (result.ok && typeof json.answer === 'string') {
+							if (testStatus) {
+								testStatus.textContent = 'Pages read: ' + json.pages_read +
+									' \u00b7 time: ' + json.elapsed + ' s' +
+									(json.live === false ? ' \u00b7 a saved copy was used for at least one page' : '');
+							}
+							var answer = document.createElement('div');
+							answer.className = 'lsc-test-answer';
+							answer.textContent = json.answer;
+							testResult.appendChild(answer);
+
+							if (json.sources && json.sources.length) {
+								var label = document.createElement('div');
+								label.className = 'lsc-test-label';
+								label.textContent = 'Sources';
+								testResult.appendChild(label);
+								var ul = document.createElement('ul');
+								json.sources.forEach(function (source) {
+									if (!source || !/^https?:\/\//i.test(source.url || '')) {
+										return;
+									}
+									var li = document.createElement('li');
+									var a = document.createElement('a');
+									a.href = source.url;
+									a.target = '_blank';
+									a.rel = 'noopener noreferrer';
+									a.textContent = source.title || source.url;
+									li.appendChild(a);
+									ul.appendChild(li);
+								});
+								testResult.appendChild(ul);
+							}
+						} else {
+							if (testStatus) {
+								testStatus.textContent = '';
+							}
+							var err = document.createElement('div');
+							err.className = 'lsc-test-error';
+							err.textContent = json.message ? String(json.message) : 'The test failed. Please try again.';
+							testResult.appendChild(err);
+						}
+					})
+					.catch(function () {
+						if (testStatus) {
+							testStatus.textContent = '';
+						}
+						testResult.hidden = false;
+						var err = document.createElement('div');
+						err.className = 'lsc-test-error';
+						err.textContent = 'The test failed. Check your internet connection and try again.';
+						testResult.appendChild(err);
+					})
+					.then(function () {
+						testBtn.disabled = false;
+					});
+			};
+
+			testBtn.addEventListener('click', runTest);
+			testInput.addEventListener('keydown', function (event) {
+				if (event.key === 'Enter') {
+					event.preventDefault();
+					runTest();
+				}
 			});
 		}
-	}
-
-	if (tbody) {
-		tbody.querySelectorAll('.lsc-url-row').forEach(wireRow);
-	}
-
-	if (addBtn && tbody) {
-		addBtn.addEventListener('click', function () {
-			var i = nextIndex();
-			var tr = document.createElement('tr');
-			tr.className = 'lsc-url-row';
-			tr.innerHTML =
-				'<td class="lsc-col-on">' +
-					'<label class="lsc-switch" title="Read this page">' +
-						'<input type="hidden" name="lsc_settings[urls][' + i + '][enabled]" value="0">' +
-						'<input type="checkbox" class="lsc-url-enabled" name="lsc_settings[urls][' + i + '][enabled]" value="1" checked>' +
-						'<span class="lsc-slider"></span>' +
-						'<span class="screen-reader-text">On</span>' +
-					'</label>' +
-				'</td>' +
-				'<td class="lsc-col-label"><input type="text" name="lsc_settings[urls][' + i + '][label]" placeholder="e.g. Tuition fees" class="regular-text lsc-url-label"></td>' +
-				'<td><input type="text" name="lsc_settings[urls][' + i + '][url]" placeholder="https://example.com/page" class="large-text lsc-url-input"></td>' +
-				'<td class="lsc-col-del"><button type="button" class="button-link lsc-url-remove" title="Remove this page">Remove</button></td>';
-			tbody.appendChild(tr);
-			wireRow(tr);
-			var input = tr.querySelector('.lsc-url-input');
-			if (input) {
-				input.focus();
-			}
-		});
-	}
-
-	// Test box: ask a question without leaving the settings page.
-	var go = document.getElementById('lsc-test-go');
-	var q = document.getElementById('lsc-test-q');
-	var out = document.getElementById('lsc-test-out');
-	if (go && q && out && window.LSC_ADMIN) {
-		var cfg = window.LSC_ADMIN;
-		var ask = function () {
-			var text = q.value.trim();
-			if (text.length < 2) {
-				q.focus();
-				return;
-			}
-			go.disabled = true;
-			out.className = 'lsc-test-out is-loading';
-			out.textContent = cfg.strings.loading;
-			fetch(cfg.restUrl, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ question: text })
-			})
-				.then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
-				.then(function (res) {
-					out.className = 'lsc-test-out';
-					if (!res.ok || !res.body || !res.body.answer) {
-						out.className = 'lsc-test-out is-error';
-						out.textContent = (res.body && res.body.message) ? res.body.message : cfg.strings.error;
-						return;
-					}
-					out.innerHTML = '';
-					res.body.answer.split(/\n{2,}/).forEach(function (p) {
-						var node = document.createElement('p');
-						node.textContent = p;
-						out.appendChild(node);
-					});
-					var meta = document.createElement('p');
-					meta.className = 'lsc-test-meta';
-					meta.textContent = res.body.pages_read + ' page(s) · ' + res.body.elapsed + ' s' + (res.body.live === false ? ' · saved copy used' : '');
-					out.appendChild(meta);
-					if (Array.isArray(res.body.sources) && res.body.sources.length) {
-						var src = document.createElement('p');
-						src.className = 'lsc-test-meta';
-						src.textContent = cfg.strings.sources + ': ' + res.body.sources.map(function (s) { return s.title || s.label || s.url; }).join(', ');
-						out.appendChild(src);
-					}
-				})
-				.catch(function () {
-					out.className = 'lsc-test-out is-error';
-					out.textContent = cfg.strings.error;
-				})
-				.then(function () {
-					go.disabled = false;
-				});
-		};
-		go.addEventListener('click', ask);
-		q.addEventListener('keydown', function (ev) {
-			if (ev.key === 'Enter') {
-				ev.preventDefault();
-				ask();
-			}
-		});
-	}
+	});
 })();

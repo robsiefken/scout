@@ -1,64 +1,207 @@
-/* Scout settings page and feedback report. */
-.lsc-settings .lsc-version { font-size: 13px; font-weight: 400; color: #646970; margin-left: 6px; vertical-align: middle; }
-.lsc-settings .lsc-saved { font-size: 13px; font-weight: 400; color: #008a20; margin-left: 8px; vertical-align: middle; }
-.lsc-settings .lsc-lead { max-width: 760px; font-size: 14px; }
-.lsc-settings .lsc-card { background: #fff; border: 1px solid #dcdcde; border-radius: 8px; padding: 18px 20px 12px; margin: 16px 0; max-width: 980px; box-shadow: 0 1px 1px rgba(0,0,0,.04); }
-.lsc-settings .lsc-card h2 { margin: 0 0 4px; font-size: 16px; }
-.lsc-settings .lsc-hint { color: #646970; margin: 0 0 12px; max-width: 760px; }
-.lsc-settings .form-table th { width: 180px; padding-left: 0; }
-.lsc-settings .form-table td { padding-left: 0; }
+/* Scout - admin settings page. */
 
-/* URL rows */
-.lsc-settings .lsc-urls { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-.lsc-settings .lsc-urls th { text-align: left; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .3px; color: #646970; padding: 6px 8px; border-bottom: 1px solid #dcdcde; }
-.lsc-settings .lsc-url-row td { padding: 8px; vertical-align: middle; border-bottom: 1px solid #f0f0f1; }
-.lsc-settings .lsc-col-on { width: 52px; }
-.lsc-settings .lsc-col-label { width: 210px; }
-.lsc-settings .lsc-col-del { width: 70px; text-align: right; }
-.lsc-settings .lsc-url-row .lsc-url-label { width: 100%; }
-.lsc-settings .lsc-url-row .lsc-url-input { width: 100%; }
-.lsc-settings .lsc-url-row.is-off .lsc-url-input,
-.lsc-settings .lsc-url-row.is-off .lsc-url-label { opacity: .55; }
-.lsc-settings .lsc-url-remove { color: #b32d2e; }
-.lsc-settings .lsc-url-remove:hover { color: #8a2424; }
+.lsc-admin .lsc-url-table {
+	max-width: 1100px;
+	margin-top: 8px;
+}
 
-/* On/off switch */
-.lsc-settings .lsc-switch { position: relative; display: inline-block; width: 40px; height: 22px; vertical-align: middle; }
-.lsc-settings .lsc-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
-.lsc-settings .lsc-slider { position: absolute; cursor: pointer; inset: 0; background: #c3c4c7; border-radius: 22px; transition: background .15s ease; }
-.lsc-settings .lsc-slider::before { content: ""; position: absolute; height: 16px; width: 16px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: transform .15s ease; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
-.lsc-settings .lsc-switch input:checked + .lsc-slider { background: #2271b1; }
-.lsc-settings .lsc-switch input:checked + .lsc-slider::before { transform: translateX(18px); }
-.lsc-settings .lsc-switch input:focus-visible + .lsc-slider { outline: 2px solid #2271b1; outline-offset: 2px; }
+.lsc-admin .lsc-url-table th,
+.lsc-admin .lsc-url-table td {
+	vertical-align: middle;
+	padding: 8px 10px;
+}
 
-/* Test box */
-.lsc-settings .lsc-test-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.lsc-settings .lsc-test-row .regular-text { flex: 1 1 320px; max-width: 520px; }
-.lsc-settings .lsc-test-out { margin-top: 12px; padding: 12px 14px; border-radius: 6px; background: #f6f7f7; border: 1px solid #dcdcde; line-height: 1.55; min-height: 20px; }
-.lsc-settings .lsc-test-out:empty { display: none; }
-.lsc-settings .lsc-test-out p { margin: 0 0 8px; }
-.lsc-settings .lsc-test-out p:last-child { margin-bottom: 0; }
-.lsc-settings .lsc-test-out.is-loading { color: #646970; font-style: italic; }
-.lsc-settings .lsc-test-out.is-error { background: #fcf0f1; border-color: #d63638; color: #8a2424; }
-.lsc-settings .lsc-test-meta { font-size: 12px; color: #646970; }
+.lsc-admin .lsc-col-on {
+	width: 44px;
+	text-align: center;
+}
 
-/* Feedback report */
-.lsc-feedback .lsc-fb-stats { display: flex; gap: 12px; flex-wrap: wrap; margin: 14px 0 18px; }
-.lsc-feedback .lsc-fb-stat { background: #fff; border: 1px solid #dcdcde; border-radius: 8px; padding: 12px 16px; min-width: 120px; display: flex; flex-direction: column; }
-.lsc-feedback .lsc-fb-num { font-size: 24px; font-weight: 600; line-height: 1.2; }
-.lsc-feedback .lsc-fb-lab { font-size: 12px; color: #646970; text-transform: uppercase; letter-spacing: .3px; }
-.lsc-feedback .lsc-fb-stat.lsc-fb-up .lsc-fb-num { color: #008a20; }
-.lsc-feedback .lsc-fb-stat.lsc-fb-down .lsc-fb-num { color: #b32d2e; }
-.lsc-feedback .lsc-fb-cols { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
-.lsc-feedback .lsc-fb-box { background: #fff; border: 1px solid #dcdcde; border-radius: 8px; padding: 12px 16px; flex: 1 1 320px; max-width: 620px; }
-.lsc-feedback .lsc-fb-box h2 { margin: 0 0 8px; font-size: 15px; }
-.lsc-feedback .lsc-fb-list { margin: 0; }
-.lsc-feedback .lsc-fb-list li { padding: 4px 0; border-bottom: 1px solid #f0f0f1; }
-.lsc-feedback .lsc-fb-list li:last-child { border-bottom: 0; }
-.lsc-feedback .lsc-fb-good { color: #008a20; font-weight: 600; }
-.lsc-feedback .lsc-fb-bad { color: #b32d2e; font-weight: 600; }
-.lsc-feedback .lsc-fb-empty { color: #646970; }
-.lsc-feedback .lsc-fb-clear { margin: 0 0 16px; }
-.lsc-feedback .lsc-fb-table { margin-top: 8px; }
-.lsc-feedback .lsc-fb-answer { max-width: 420px; }
-.lsc-feedback .lsc-fb-del { color: #b32d2e; }
+.lsc-admin .lsc-col-label {
+	width: 220px;
+}
+
+.lsc-admin .lsc-col-del {
+	width: 84px;
+	text-align: right;
+}
+
+.lsc-admin .lsc-remove-url {
+	color: #b32d2e;
+	cursor: pointer;
+}
+
+.lsc-admin .lsc-remove-url:hover {
+	color: #8a1f20;
+}
+
+.lsc-admin .lsc-test-result {
+	max-width: 900px;
+	margin-top: 10px;
+	padding: 12px 14px;
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-radius: 4px;
+}
+
+.lsc-admin .lsc-test-answer {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.lsc-admin .lsc-test-label {
+	margin-top: 10px;
+	font-weight: 600;
+}
+
+.lsc-admin .lsc-test-result ul {
+	margin: 4px 0 0 18px;
+	list-style: disc;
+}
+
+.lsc-admin .lsc-test-error {
+	color: #b32d2e;
+}
+
+/* Chat Feedback page. */
+.lsc-feedback-page .lsc-cards {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin: 14px 0 6px;
+}
+
+.lsc-feedback-page .lsc-card {
+	min-width: 130px;
+	padding: 12px 16px;
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-left: 4px solid #2271b1;
+	border-radius: 4px;
+}
+
+.lsc-feedback-page .lsc-card-up {
+	border-left-color: #2e9e57;
+}
+
+.lsc-feedback-page .lsc-card-down {
+	border-left-color: #c0392b;
+}
+
+.lsc-feedback-page .lsc-card-num {
+	display: block;
+	font-size: 24px;
+	font-weight: 600;
+	line-height: 1.2;
+	color: #1d2327;
+}
+
+.lsc-feedback-page .lsc-card-label {
+	display: block;
+	margin-top: 2px;
+	font-size: 12px;
+	color: #646970;
+}
+
+.lsc-feedback-page .lsc-tabs {
+	float: none;
+	margin: 14px 0 4px;
+}
+
+.lsc-feedback-page h2.title {
+	clear: both;
+	margin-top: 22px;
+}
+
+.lsc-feedback-page .lsc-notice {
+	max-width: 900px;
+	margin: 12px 0;
+	padding: 10px 14px;
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-left: 4px solid #00a32a;
+	border-radius: 4px;
+	box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+}
+
+.lsc-feedback-page .lsc-feedback-table,
+.lsc-feedback-page .lsc-source-table {
+	max-width: 1300px;
+	margin-top: 8px;
+}
+
+.lsc-feedback-page .lsc-feedback-table th,
+.lsc-feedback-page .lsc-feedback-table td {
+	vertical-align: top;
+	padding: 10px;
+}
+
+.lsc-feedback-page .lsc-fb-date {
+	width: 92px;
+	white-space: nowrap;
+}
+
+.lsc-feedback-page .lsc-fb-time {
+	color: #646970;
+}
+
+.lsc-feedback-page .lsc-fb-question {
+	width: 22%;
+	font-weight: 600;
+}
+
+.lsc-feedback-page .lsc-fb-answer {
+	width: 28%;
+	color: #3c434a;
+}
+
+.lsc-feedback-page .lsc-fb-src {
+	width: 22%;
+	font-size: 13px;
+}
+
+.lsc-feedback-page .lsc-fb-src a {
+	text-decoration: none;
+}
+
+.lsc-feedback-page .lsc-fb-vote {
+	width: 108px;
+	white-space: nowrap;
+}
+
+.lsc-feedback-page .lsc-vote {
+	font-weight: 600;
+}
+
+.lsc-feedback-page .lsc-vote-up {
+	color: #1c6b3a;
+}
+
+.lsc-feedback-page .lsc-vote-down {
+	color: #b32d2e;
+}
+
+.lsc-feedback-page .lsc-fb-act {
+	width: 64px;
+}
+
+.lsc-feedback-page .lsc-fb-delete {
+	color: #b32d2e;
+}
+
+.lsc-feedback-page .lsc-num {
+	width: 110px;
+	text-align: center;
+}
+
+.lsc-feedback-page .lsc-source-table td {
+	padding: 10px;
+}
+
+.lsc-feedback-page .lsc-clear-form {
+	margin-top: 14px;
+}
+
+.lsc-feedback-page .lsc-clear-btn {
+	color: #b32d2e;
+	border-color: #b32d2e;
+}
