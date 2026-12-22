@@ -10,6 +10,9 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Reads pages live. If a live read fails, the last good copy (up to 12 hours old)
  * is used as a fallback.
+ *
+ * The plugin also reads links on the same site that are found on each enabled
+ * page (one level deep), so answers can use the linked pages too.
  */
 class LSC_Scraper {
 
@@ -19,7 +22,20 @@ class LSC_Scraper {
 	const CACHE_TTL = 43200;
 
 	/**
+	 * Max linked pages read from one enabled page.
+	 */
+	const MAX_LINKS_PER_PAGE = 3;
+
+	/**
+	 * Max linked pages read for one question (all enabled pages together).
+	 */
+	const MAX_LINKS_TOTAL = 6;
+
+	/**
 	 * Fetch all given URLs live and return clean page text.
+	 *
+	 * Linked pages on the same site as an enabled page are also read, one level
+	 * deep (links on a linked page are not followed).
 	 *
 	 * @param array $rows     URL rows: {url, label}.
 	 * @param array $settings Plugin settings.
@@ -43,23 +59,32 @@ class LSC_Scraper {
 			$result['errors'][] = 'MCP connection failed: ' . $init['error'];
 		}
 
+		$rows      = array_values( $rows );
 		$args_list = array();
+		$seen      = array();
 		foreach ( $rows as $row ) {
 			$args_list[] = self::build_args( $mcp['args'], $row['url'] );
+			$key         = self::url_key( $row['url'] );
+			if ( '' !== $key ) {
+				$seen[ $key ] = true;
+			}
 		}
 
 		$responses = $client->call_tool_many( $mcp['tool'], $args_list, 30 );
+		$link_rows = array();
 
-		foreach ( array_values( $rows ) as $i => $row ) {
-			$url    = (string) $row['url'];
-			$label  = isset( $row['label'] ) ? (string) $row['label'] : '';
-			$res    = isset( $responses[ $i ] ) ? $responses[ $i ] : array( 'ok' => false, 'error' => 'No reply.', 'text' => '' );
-			$text   = '';
-			$title  = '';
+		foreach ( $rows as $i => $row ) {
+			$url   = (string) $row['url'];
+			$label = isset( $row['label'] ) ? (string) $row['label'] : '';
+			$res   = isset( $responses[ $i ] ) ? $responses[ $i ] : array( 'ok' => false, 'error' => 'No reply.', 'text' => '' );
+			$text  = '';
+			$title = '';
+			$links = array();
 
 			if ( ! empty( $res['ok'] ) ) {
-				list( $text, $title ) = self::extract_text( $res['text'] );
-				$text                 = self::clean( $text );
+				list( $raw_text, $title ) = self::extract_text( $res['text'] );
+				$links                    = self::find_links( $raw_text, $url );
+				$text                     = self::clean( $raw_text );
 			}
 
 			if ( '' !== $text ) {
@@ -75,28 +100,107 @@ class LSC_Scraper {
 					'text'   => $text,
 					'cached' => false,
 				);
+
+				// Add the same-site links of this page to the linked page list.
+				$added = 0;
+				foreach ( $links as $link ) {
+					if ( $added >= self::MAX_LINKS_PER_PAGE || count( $link_rows ) >= self::MAX_LINKS_TOTAL ) {
+						break;
+					}
+					$key = self::url_key( $link['url'] );
+					if ( '' === $key || isset( $seen[ $key ] ) ) {
+						continue;
+					}
+					$seen[ $key ] = true;
+					$link_rows[]  = array(
+						'url'   => $link['url'],
+						'label' => $link['label'],
+					);
+					$added++;
+				}
 				continue;
 			}
 
 			// Live read failed. Use the last good copy if there is one.
-			$cached = get_transient( self::cache_key( $url ) );
-			if ( is_array( $cached ) && ! empty( $cached['text'] ) ) {
-				$c_title = ! empty( $cached['title'] ) ? (string) $cached['title'] : ( '' !== $label ? $label : self::url_label( $url ) );
-				$result['pages'][] = array(
-					'url'    => $url,
-					'label'  => $label,
-					'title'  => $c_title,
-					'text'   => (string) $cached['text'],
-					'cached' => true,
-				);
+			$page = self::from_cache( $url, $label );
+			if ( $page ) {
+				$result['pages'][]  = $page;
 				$result['errors'][] = $url . ': live read failed, used a saved copy';
 			} else {
-				$err = ! empty( $res['error'] ) ? $res['error'] : 'no text was returned';
+				$err                = ! empty( $res['error'] ) ? $res['error'] : 'no text was returned';
 				$result['errors'][] = $url . ': ' . $err;
 			}
 		}
 
+		// Read the linked pages (one level deep).
+		if ( ! empty( $link_rows ) ) {
+			$link_args = array();
+			foreach ( $link_rows as $link_row ) {
+				$link_args[] = self::build_args( $mcp['args'], $link_row['url'] );
+			}
+			$link_responses = $client->call_tool_many( $mcp['tool'], $link_args, 30 );
+
+			foreach ( $link_rows as $i => $link_row ) {
+				$url   = $link_row['url'];
+				$label = $link_row['label'];
+				$res   = isset( $link_responses[ $i ] ) ? $link_responses[ $i ] : array( 'ok' => false, 'error' => 'No reply.', 'text' => '' );
+				$text  = '';
+				$title = '';
+
+				if ( ! empty( $res['ok'] ) ) {
+					list( $raw_text, $title ) = self::extract_text( $res['text'] );
+					$text                     = self::clean( $raw_text );
+				}
+
+				if ( '' !== $text ) {
+					set_transient(
+						self::cache_key( $url ),
+						array( 'text' => $text, 'title' => $title ),
+						self::CACHE_TTL
+					);
+					$result['pages'][] = array(
+						'url'    => $url,
+						'label'  => $label,
+						'title'  => '' !== $title ? $title : ( '' !== $label ? $label : self::url_label( $url ) ),
+						'text'   => $text,
+						'cached' => false,
+					);
+					continue;
+				}
+
+				$page = self::from_cache( $url, $label );
+				if ( $page ) {
+					$result['pages'][]  = $page;
+					$result['errors'][] = $url . ': live read failed, used a saved copy';
+				} else {
+					$err                = ! empty( $res['error'] ) ? $res['error'] : 'no text was returned';
+					$result['errors'][] = $url . ': ' . $err;
+				}
+			}
+		}
+
 		return $result;
+	}
+
+	/**
+	 * Saved copy of a page, when there is one.
+	 *
+	 * @param string $url   Page URL.
+	 * @param string $label Label from the settings or the link text.
+	 * @return array|null
+	 */
+	private static function from_cache( $url, $label ) {
+		$cached = get_transient( self::cache_key( $url ) );
+		if ( ! is_array( $cached ) || empty( $cached['text'] ) ) {
+			return null;
+		}
+		return array(
+			'url'    => $url,
+			'label'  => $label,
+			'title'  => ! empty( $cached['title'] ) ? (string) $cached['title'] : ( '' !== $label ? $label : self::url_label( $url ) ),
+			'text'   => (string) $cached['text'],
+			'cached' => true,
+		);
 	}
 
 	/**
@@ -107,6 +211,116 @@ class LSC_Scraper {
 	 */
 	private static function cache_key( $url ) {
 		return 'lsc_page_' . md5( strtolower( trim( $url ) ) );
+	}
+
+	/**
+	 * Host name for link checks: lower case, without a leading "www.".
+	 *
+	 * @param string $url URL.
+	 * @return string
+	 */
+	private static function host_key( $url ) {
+		$host = strtolower( (string) wp_parse_url( (string) $url, PHP_URL_HOST ) );
+		return (string) preg_replace( '/^www\./', '', $host );
+	}
+
+	/**
+	 * Key to compare URLs and skip duplicates.
+	 *
+	 * @param string $url URL.
+	 * @return string
+	 */
+	private static function url_key( $url ) {
+		$parts = wp_parse_url( trim( (string) $url ) );
+		if ( ! is_array( $parts ) || empty( $parts['host'] ) || '' === self::host_key( $url ) ) {
+			return '';
+		}
+		$key = ( isset( $parts['scheme'] ) ? strtolower( $parts['scheme'] ) : 'https' ) . '://' . self::host_key( $url );
+		$key .= isset( $parts['path'] ) ? rtrim( (string) $parts['path'], '/' ) : '';
+		if ( isset( $parts['query'] ) && '' !== $parts['query'] ) {
+			$key .= '?' . $parts['query'];
+		}
+		return $key;
+	}
+
+	/**
+	 * True for links that must not be read (admin pages, files and so on).
+	 *
+	 * @param string $url Absolute URL.
+	 * @return bool
+	 */
+	private static function skip_link( $url ) {
+		$path = (string) wp_parse_url( $url, PHP_URL_PATH );
+		if ( '' === $path || '/' === $path ) {
+			return true; // The site home page is not a linked content page.
+		}
+		if ( preg_match( '#/(wp-admin|wp-login\.php|wp-json|wp-content|wp-includes|xmlrpc\.php|feed)(/|$)#i', $path ) ) {
+			return true;
+		}
+		if ( preg_match( '/\.(jpe?g|png|gif|svg|webp|ico|bmp|pdf|zip|rar|7z|gz|docx?|xlsx?|pptx?|csv|mp[34]|mov|avi|wav|mp3|ogg|webm|css|js|json|xml|ics)$/i', $path ) ) {
+			return true;
+		}
+		return false;
+	}
+
+	/**
+	 * Find links to the same site in page text (markdown or HTML).
+	 *
+	 * @param string $text     Page text.
+	 * @param string $base_url Page URL.
+	 * @return array List of {url, label}, in page order.
+	 */
+	private static function find_links( $text, $base_url ) {
+		$out  = array();
+		$text = (string) $text;
+		$host = self::host_key( $base_url );
+		if ( '' === $host ) {
+			return $out;
+		}
+
+		$matches = array();
+		// Markdown links: [text](url) or [text](url "title").
+		if ( preg_match_all( '/\[([^\]\n]{1,200})\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/', $text, $m, PREG_SET_ORDER ) ) {
+			foreach ( $m as $hit ) {
+				$matches[] = array( 'url' => $hit[2], 'label' => $hit[1] );
+			}
+		}
+		// HTML links: <a href="url">text</a>.
+		if ( preg_match_all( '/<a\s[^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)<\/a>/is', $text, $m, PREG_SET_ORDER ) ) {
+			foreach ( $m as $hit ) {
+				$matches[] = array( 'url' => $hit[1], 'label' => $hit[2] );
+			}
+		}
+
+		foreach ( $matches as $hit ) {
+			$href = trim( html_entity_decode( (string) $hit['url'], ENT_QUOTES, 'UTF-8' ) );
+			if ( '' === $href || '#' === $href[0] ) {
+				continue;
+			}
+			if ( preg_match( '/^(mailto|tel|sms|fax|javascript|data):/i', $href ) ) {
+				continue;
+			}
+			// Drop the part after #.
+			$href = preg_replace( '/#.*$/', '', $href );
+			if ( '' === $href ) {
+				continue;
+			}
+			if ( ! preg_match( '#^https?://#i', $href ) ) {
+				if ( ! class_exists( 'WP_Http' ) ) {
+					continue;
+				}
+				$href = WP_Http::make_absolute_url( $href, $base_url );
+			}
+			$href = esc_url_raw( $href, array( 'http', 'https' ) );
+			if ( '' === $href || self::host_key( $href ) !== $host || self::skip_link( $href ) ) {
+				continue;
+			}
+			$label = trim( preg_replace( '/\s+/', ' ', wp_strip_all_tags( (string) $hit['label'] ) ) );
+			$label = function_exists( 'mb_substr' ) ? mb_substr( $label, 0, 80 ) : substr( $label, 0, 80 );
+			$out[] = array( 'url' => $href, 'label' => $label );
+		}
+
+		return $out;
 	}
 
 	/**
