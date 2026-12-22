@@ -1,315 +1,350 @@
+/**
+ * Scout - chat widget.
+ * Runs in a shadow root so the site theme cannot break its styles (and the other way round).
+ */
 (function () {
 	'use strict';
 
-	var cfg = window.LSC_WIDGET;
-	if (!cfg) {
+	var cfg = window.LSC_WIDGET || {};
+	if (!cfg.restUrl) {
+		return;
+	}
+	var mounts = document.querySelectorAll('[data-lsc]');
+	if (!mounts.length) {
 		return;
 	}
 
-	var roots = document.querySelectorAll('[data-lsc="floating"], .lsc-inline-root');
-	if (!roots.length) {
-		return;
-	}
+	var S = cfg.strings || {};
+	var CHAT_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9.4L4.6 21a1 1 0 0 1-1.6-.8V17A2 2 0 0 1 2 15V5a2 2 0 0 1 2-2zm2 4v2h12V7H6zm0 4v2h8v-2H6z"/></svg>';
+	var THUMB_UP = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false"><path fill="currentColor" d="M2 10h4v11H2V10zm20 1a2 2 0 0 0-2-2h-5.6l.9-4.3.1-.7a1.5 1.5 0 0 0-.4-1L13.8 1 7.6 7.2A2 2 0 0 0 7 8.6V19a2 2 0 0 0 2 2h7.2a2 2 0 0 0 1.8-1.2l2.8-6.6c.1-.3.2-.6.2-1V11z"/></svg>';
+	var THUMB_DOWN = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false"><path fill="currentColor" d="M22 14h-4V3h4v11zM2 13a2 2 0 0 0 2 2h5.6l-.9 4.3-.1.7a1.5 1.5 0 0 0 .4 1L10.2 23l6.2-6.2c.4-.4.6-.9.6-1.4V5a2 2 0 0 0-2-2H7.8a2 2 0 0 0-1.8 1.2L3.2 10.8c-.1.3-.2.6-.2 1V13z"/></svg>';
 
-	// Load the widget stylesheet once.
-	if (cfg.cssUrl && !document.getElementById('lsc-widget-css')) {
-		var link = document.createElement('link');
-		link.id = 'lsc-widget-css';
-		link.rel = 'stylesheet';
-		link.href = cfg.cssUrl;
-		document.head.appendChild(link);
-	}
-
-	var ICONS = {
-		chat: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm3 6a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm5 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm5 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>',
-		close: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7a1 1 0 1 0-1.4 1.4l4.9 4.9-4.9 4.9a1 1 0 1 0 1.4 1.4l4.9-4.9 4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4z"/></svg>',
-		send: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6l2.8 7.1L14 12l-7.8 1.3-2.8 7.1z"/></svg>',
-		up: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M2 21h4V9H2v12zm20-11a2 2 0 0 0-2-2h-5.6l.9-4.3v-.3a1.5 1.5 0 0 0-.4-1L13.8 1 7.6 7.2A2 2 0 0 0 7 8.6V19a2 2 0 0 0 2 2h9a2 2 0 0 0 1.8-1.2l3-7A2 2 0 0 0 22 12v-2z"/></svg>',
-		down: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M22 3h-4v12h4V3zM2 14a2 2 0 0 0 2 2h5.6l-.9 4.3v.3a1.5 1.5 0 0 0 .4 1L10.2 23l6.2-6.2A2 2 0 0 0 17 15.4V5a2 2 0 0 0-2-2H6a2 2 0 0 0-1.8 1.2l-3 7A2 2 0 0 0 2 12v2z"/></svg>',
-		link: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10.6 13.4a1 1 0 0 1 0-1.4l2.4-2.4a1 1 0 1 1 1.4 1.4l-2.4 2.4a1 1 0 0 1-1.4 0zm-3.2 4.6a4 4 0 0 1 0-5.7l2.1-2.1a1 1 0 0 1 1.4 1.4L8.8 13.7a2 2 0 0 0 2.8 2.8l2.1-2.1a1 1 0 0 1 1.4 1.4l-2.1 2.1a4 4 0 0 1-5.6 0zm9.2-8.5a2 2 0 0 0-2.8-2.8l-2.1 2.1a1 1 0 0 1-1.4-1.4l2.1-2.1a4 4 0 0 1 5.7 5.7l-2.1 2.1a1 1 0 0 1-1.4-1.4l2-2.2z"/></svg>'
-	};
-
-	function el(tag, cls, html) {
-		var n = document.createElement(tag);
+	function el(tag, cls, text) {
+		var node = document.createElement(tag);
 		if (cls) {
-			n.className = cls;
+			node.className = cls;
 		}
-		if (html !== undefined) {
-			n.innerHTML = html;
+		if (text !== undefined && text !== null) {
+			node.textContent = String(text);
 		}
-		return n;
+		return node;
 	}
 
-	function safeUrl(url) {
-		return /^https?:\/\//i.test(String(url || '')) ? String(url) : '';
-	}
+	function createWidget(mount) {
+		var inline = mount.getAttribute('data-lsc') === 'inline';
+		var host = document.createElement('div');
+		var root;
 
-	function build(root) {
-		if (root.getAttribute('data-lsc-ready')) {
-			return;
+		if (inline) {
+			host.className = 'lsc-inline-host';
+			mount.appendChild(host);
+		} else {
+			host.className = 'lsc-floating-host';
+			document.body.appendChild(host);
 		}
-		root.setAttribute('data-lsc-ready', '1');
 
-		var inline = root.getAttribute('data-lsc') === 'inline' || root.classList.contains('lsc-inline-root');
-		var panel = el('section', 'lsc-panel' + (inline ? ' lsc-inline' : ''));
+		var hasShadow = !!host.attachShadow;
+		root = hasShadow ? host.attachShadow({ mode: 'open' }) : host;
+
+		if (hasShadow && cfg.cssUrl) {
+			var link = document.createElement('link');
+			link.rel = 'stylesheet';
+			link.href = cfg.cssUrl;
+			root.appendChild(link);
+		}
+
+		var wrap = el('div', 'lsc ' + (inline ? 'lsc-inline' : 'lsc-floating'));
+
+		// Launcher button (floating mode only; hidden by CSS in inline mode).
+		var launcher = el('button', 'lsc-launcher');
+		launcher.type = 'button';
+		launcher.setAttribute('aria-label', S.open || 'Open chat');
+		launcher.setAttribute('aria-expanded', 'false');
+		launcher.innerHTML = CHAT_ICON;
+		launcher.appendChild(el('span', 'lsc-launcher-text', cfg.title || 'Ask Scout for help'));
+
+		// Panel.
+		var panel = el('section', 'lsc-panel');
 		panel.setAttribute('role', 'dialog');
 		panel.setAttribute('aria-label', cfg.title || 'Chat');
+		panel.hidden = !inline;
 
 		var head = el('header', 'lsc-head');
-		var titleWrap = el('div', 'lsc-title-wrap');
-		titleWrap.appendChild(el('span', 'lsc-dot', ''));
-		var titleEl = el('div', 'lsc-title', '');
-		titleEl.textContent = cfg.title || 'Chat';
-		titleWrap.appendChild(titleEl);
-		head.appendChild(titleWrap);
-		if (!inline) {
-			var closeBtn = el('button', 'lsc-icon-btn lsc-close', ICONS.close);
-			closeBtn.type = 'button';
-			closeBtn.setAttribute('aria-label', cfg.strings.close || 'Close chat');
-			head.appendChild(closeBtn);
-		}
-		panel.appendChild(head);
+		head.appendChild(el('div', 'lsc-head-title', cfg.title || 'Ask Scout for help'));
+		var close = el('button', 'lsc-close', '\u00d7');
+		close.type = 'button';
+		close.setAttribute('aria-label', S.close || 'Close chat');
+		head.appendChild(close);
 
-		var body = el('div', 'lsc-body');
-		body.setAttribute('aria-live', 'polite');
-		panel.appendChild(body);
-
-		var intro = el('div', 'lsc-msg lsc-bot lsc-intro');
-		intro.textContent = cfg.intro || '';
-		body.appendChild(intro);
+		var msgs = el('div', 'lsc-msgs');
+		msgs.setAttribute('role', 'log');
+		msgs.setAttribute('aria-live', 'polite');
+		msgs.setAttribute('aria-relevant', 'additions');
 
 		var form = el('form', 'lsc-form');
 		form.setAttribute('autocomplete', 'off');
+		form.noValidate = true;
 		var input = el('input', 'lsc-input');
 		input.type = 'text';
 		input.maxLength = 500;
-		input.placeholder = cfg.strings.placeholder || 'Type your question…';
-		input.setAttribute('aria-label', cfg.strings.placeholder || 'Type your question');
-		var send = el('button', 'lsc-send', ICONS.send);
+		input.enterKeyHint = 'send';
+		input.placeholder = S.placeholder || 'Type your question\u2026';
+		input.setAttribute('aria-label', S.placeholder || 'Your question');
+		var send = el('button', 'lsc-send', S.send || 'Send');
 		send.type = 'submit';
-		send.setAttribute('aria-label', cfg.strings.send || 'Send');
-		send.title = cfg.strings.send || 'Send';
 		form.appendChild(input);
 		form.appendChild(send);
+
+		var foot = el('div', 'lsc-foot', 'The pages are read live for each question.');
+
+		panel.appendChild(head);
+		panel.appendChild(msgs);
 		panel.appendChild(form);
-
-		var busy = false;
-
-		function scrollDown() {
-			body.scrollTop = body.scrollHeight;
-		}
-
-		function addMsg(who, text) {
-			var m = el('div', 'lsc-msg lsc-' + who);
-			m.textContent = text;
-			body.appendChild(m);
-			scrollDown();
-			return m;
-		}
-
-		function addTyping() {
-			var m = el('div', 'lsc-msg lsc-bot lsc-typing');
-			m.innerHTML = '<span></span><span></span><span></span><em>' + (cfg.strings.thinking || 'Reading…') + '</em>';
-			body.appendChild(m);
-			scrollDown();
-			return m;
-		}
-
-		function renderAnswer(data) {
-			var m = el('div', 'lsc-msg lsc-bot lsc-answer');
-			var text = String(data.answer || '').trim();
-			var paras = text.split(/\n{2,}/);
-			paras.forEach(function (p) {
-				var node = document.createElement('p');
-				node.textContent = p;
-				m.appendChild(node);
-			});
-
-			var sources = Array.isArray(data.sources) ? data.sources : [];
-			if (sources.length) {
-				var box = el('div', 'lsc-sources');
-				box.appendChild(el('div', 'lsc-sources-title', cfg.strings.sources || 'Sources'));
-				var list = el('ul');
-				sources.forEach(function (s) {
-					var url = safeUrl(s.url);
-					var li = el('li');
-					var name = s.title || s.label || url;
-					if (url) {
-						var a = document.createElement('a');
-						a.href = url;
-						a.target = '_blank';
-						a.rel = 'noopener noreferrer';
-						a.innerHTML = ICONS.link + ' ';
-						a.appendChild(document.createTextNode(name));
-						li.appendChild(a);
-					} else {
-						li.textContent = name;
-					}
-					if (s.cached) {
-						li.appendChild(el('span', 'lsc-tag', 'saved copy'));
-					}
-					list.appendChild(li);
-				});
-				box.appendChild(list);
-				m.appendChild(box);
-			}
-
-			var meta = [];
-			if (data.pages_read) {
-				meta.push((cfg.strings.read || 'Read live from %d page(s) in %s s').replace('%d', data.pages_read).replace('%s', data.elapsed || '0'));
-			}
-			if (data.live === false) {
-				meta.push(cfg.strings.saved || 'A saved copy was used.');
-			}
-			if (meta.length) {
-				m.appendChild(el('div', 'lsc-meta', meta.join(' · ')));
-			}
-
-			// Was this helpful? Thumbs up / thumbs down.
-			if (data.vote_token) {
-				var fb = el('div', 'lsc-fb');
-				var q = el('span', 'lsc-fb-q', cfg.strings.fbQuestion || 'Was this helpful?');
-				fb.appendChild(q);
-				var up = el('button', 'lsc-fb-btn lsc-fb-up', ICONS.up);
-				up.type = 'button';
-				up.title = cfg.strings.fbUp || 'Yes, this helped';
-				up.setAttribute('aria-label', cfg.strings.fbUp || 'Yes, this helped');
-				var down = el('button', 'lsc-fb-btn lsc-fb-down', ICONS.down);
-				down.type = 'button';
-				down.title = cfg.strings.fbDown || 'No, this did not help';
-				down.setAttribute('aria-label', cfg.strings.fbDown || 'No, this did not help');
-				fb.appendChild(up);
-				fb.appendChild(down);
-				m.appendChild(fb);
-
-				var vote = function (helpful) {
-					if (fb.getAttribute('data-done')) {
-						return;
-					}
-					fb.setAttribute('data-done', '1');
-					up.disabled = true;
-					down.disabled = true;
-					fb.classList.add('lsc-fb-sending');
-					fetch(cfg.feedbackUrl, {
-						method: 'POST',
-						headers: { 'Content-Type': 'application/json' },
-						body: JSON.stringify({ token: data.vote_token, helpful: helpful ? 1 : 0 })
-					})
-						.then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
-						.then(function (res) {
-							if (res.ok && res.body && res.body.ok) {
-								fb.classList.remove('lsc-fb-sending');
-								fb.classList.add('lsc-fb-done');
-								q.textContent = cfg.strings.fbThanks || 'Thanks for your feedback.';
-								(helpful ? up : down).classList.add('lsc-voted');
-								return;
-							}
-							fb.removeAttribute('data-done');
-							up.disabled = false;
-							down.disabled = false;
-							fb.classList.remove('lsc-fb-sending');
-							q.textContent = (res.body && res.body.message) ? res.body.message : (cfg.strings.fbError || 'Could not save your feedback.');
-						})
-						.catch(function () {
-							fb.removeAttribute('data-done');
-							up.disabled = false;
-							down.disabled = false;
-							fb.classList.remove('lsc-fb-sending');
-							q.textContent = cfg.strings.fbError || 'Could not save your feedback.';
-						});
-				};
-				up.addEventListener('click', function () { vote(true); });
-				down.addEventListener('click', function () { vote(false); });
-			}
-
-			return m;
-		}
-
-		form.addEventListener('submit', function (ev) {
-			ev.preventDefault();
-			if (busy) {
-				return;
-			}
-			var q = input.value.trim();
-			if (q.length < 2) {
-				input.focus();
-				return;
-			}
-			busy = true;
-			send.disabled = true;
-			input.value = '';
-			addMsg('user', q);
-			var typing = addTyping();
-
-			fetch(cfg.restUrl, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ question: q })
-			})
-				.then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
-				.then(function (res) {
-					typing.remove();
-					if (res.ok && res.body && res.body.answer) {
-						body.appendChild(renderAnswer(res.body));
-						scrollDown();
-					} else {
-						var msg = (res.body && res.body.message) ? res.body.message : (cfg.strings.error || 'Something went wrong. Please try again.');
-						addMsg('bot lsc-error', msg);
-					}
-				})
-				.catch(function () {
-					typing.remove();
-					addMsg('bot lsc-error', cfg.strings.error || 'Something went wrong. Please try again.');
-				})
-				.then(function () {
-					busy = false;
-					send.disabled = false;
-					input.focus();
-				});
-		});
-
-		if (inline) {
-			root.appendChild(panel);
-			return;
-		}
-
-		// Floating button + panel.
-		var wrap = el('div', 'lsc-float');
-		var fab = el('button', 'lsc-fab', ICONS.chat);
-		fab.type = 'button';
-		fab.setAttribute('aria-label', cfg.strings.open || 'Open chat');
-		fab.setAttribute('aria-expanded', 'false');
+		panel.appendChild(foot);
+		wrap.appendChild(launcher);
 		wrap.appendChild(panel);
-		wrap.appendChild(fab);
 		root.appendChild(wrap);
 
+		function scrollDown() {
+			msgs.scrollTop = msgs.scrollHeight;
+		}
+
+		function isSafeUrl(url) {
+			return typeof url === 'string' && /^https?:\/\//i.test(url);
+		}
+
+		function buildFeedback(token) {
+			var box = el('div', 'lsc-feedback');
+			box.appendChild(el('span', 'lsc-feedback-q', S.fbQuestion || 'Was this helpful?'));
+
+			var up = el('button', 'lsc-vote lsc-vote-up');
+			up.type = 'button';
+			up.setAttribute('aria-label', S.fbUp || 'Yes, this helped');
+			up.setAttribute('aria-pressed', 'false');
+			up.innerHTML = THUMB_UP;
+			up.appendChild(el('span', null, S.fbYes || 'Yes'));
+
+			var down = el('button', 'lsc-vote lsc-vote-down');
+			down.type = 'button';
+			down.setAttribute('aria-label', S.fbDown || 'No, this did not help');
+			down.setAttribute('aria-pressed', 'false');
+			down.innerHTML = THUMB_DOWN;
+			down.appendChild(el('span', null, S.fbNo || 'No'));
+
+			var note = el('span', 'lsc-feedback-note');
+			note.setAttribute('role', 'status');
+
+			var sending = false;
+
+			function send(helpful) {
+				if (sending || !cfg.feedbackUrl) {
+					return;
+				}
+				sending = true;
+				up.disabled = true;
+				down.disabled = true;
+				note.textContent = '';
+
+				fetch(cfg.feedbackUrl, {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ token: token, helpful: helpful ? 1 : 0 })
+				})
+					.then(function (response) {
+						return response.json().then(
+							function (json) {
+								return { ok: response.ok, json: json || {} };
+							},
+							function () {
+								return { ok: false, json: {} };
+							}
+						);
+					})
+					.then(function (result) {
+						if (result.ok && result.json && result.json.ok) {
+							up.classList.toggle('lsc-vote-active', helpful === 1);
+							down.classList.toggle('lsc-vote-active', helpful === 0);
+							up.setAttribute('aria-pressed', helpful === 1 ? 'true' : 'false');
+							down.setAttribute('aria-pressed', helpful === 0 ? 'true' : 'false');
+							note.textContent = S.fbThanks || 'Thanks for your feedback.';
+						} else {
+							note.textContent = (result.json && result.json.message) ? String(result.json.message) : (S.fbError || 'Could not save your feedback. Please try again.');
+						}
+					})
+					.catch(function () {
+						note.textContent = S.fbError || 'Could not save your feedback. Please try again.';
+					})
+					.then(function () {
+						sending = false;
+						up.disabled = false;
+						down.disabled = false;
+					});
+			}
+
+			up.addEventListener('click', function () {
+				send(1);
+			});
+			down.addEventListener('click', function () {
+				send(0);
+			});
+
+			box.appendChild(up);
+			box.appendChild(down);
+			box.appendChild(note);
+			return box;
+		}
+
+		function addMessage(role, text, data) {
+			var row = el('div', 'lsc-row lsc-row-' + role);
+			var bubble = el('div', 'lsc-bubble');
+
+			if (text) {
+				bubble.appendChild(el('div', 'lsc-text', text));
+			}
+
+			if (role === 'bot' && data) {
+				if (data.sources && data.sources.length) {
+					var src = el('div', 'lsc-sources');
+					src.appendChild(el('div', 'lsc-sources-label', S.sources || 'Sources'));
+					var ul = el('ul', 'lsc-source-list');
+					data.sources.forEach(function (source) {
+						if (!source || !isSafeUrl(source.url)) {
+							return;
+						}
+						var li = el('li');
+						var a = el('a', 'lsc-source-link', source.title || source.url);
+						a.href = source.url;
+						a.target = '_blank';
+						a.rel = 'noopener noreferrer';
+						li.appendChild(a);
+						ul.appendChild(li);
+					});
+					if (ul.children.length) {
+						src.appendChild(ul);
+						bubble.appendChild(src);
+					}
+				}
+				if (data.meta) {
+					bubble.appendChild(el('div', 'lsc-meta', data.meta));
+				}
+				if (data.token) {
+					bubble.appendChild(buildFeedback(data.token));
+				}
+			}
+
+			row.appendChild(bubble);
+			msgs.appendChild(row);
+			scrollDown();
+			return row;
+		}
+
+		if (cfg.intro) {
+			addMessage('bot', cfg.intro, null);
+		}
+
 		function setOpen(open) {
+			if (inline) {
+				return;
+			}
+			panel.hidden = !open;
 			wrap.classList.toggle('lsc-open', open);
-			fab.innerHTML = open ? ICONS.close : ICONS.chat;
-			fab.setAttribute('aria-expanded', open ? 'true' : 'false');
-			fab.setAttribute('aria-label', open ? (cfg.strings.close || 'Close chat') : (cfg.strings.open || 'Open chat'));
+			launcher.setAttribute('aria-expanded', open ? 'true' : 'false');
 			if (open) {
-				setTimeout(function () { input.focus(); }, 80);
+				window.setTimeout(function () {
+					input.focus();
+				}, 30);
 				scrollDown();
 			}
 		}
 
-		fab.addEventListener('click', function () {
-			setOpen(!wrap.classList.contains('lsc-open'));
+		launcher.addEventListener('click', function () {
+			setOpen(true);
 		});
-		closeBtn.addEventListener('click', function () {
+		close.addEventListener('click', function () {
 			setOpen(false);
-			fab.focus();
+			launcher.focus();
 		});
-		panel.addEventListener('keydown', function (ev) {
-			if (ev.key === 'Escape') {
+		wrap.addEventListener('keydown', function (event) {
+			if (event.key === 'Escape' && !inline && !panel.hidden) {
 				setOpen(false);
-				fab.focus();
+				launcher.focus();
 			}
+		});
+
+		var busy = false;
+
+		function setBusy(state) {
+			busy = state;
+			input.disabled = state;
+			send.disabled = state;
+		}
+
+		form.addEventListener('submit', function (event) {
+			event.preventDefault();
+			if (busy) {
+				return;
+			}
+			var question = input.value.trim();
+			if (question.length < 2) {
+				input.focus();
+				return;
+			}
+
+			setBusy(true);
+			input.value = '';
+			addMessage('user', question, null);
+
+			var thinking = addMessage('bot', S.thinking || 'Reading the pages live\u2026', null);
+			thinking.classList.add('lsc-thinking');
+
+			fetch(cfg.restUrl, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ question: question })
+			})
+				.then(function (response) {
+					return response.json().then(
+						function (json) {
+							return { ok: response.ok, json: json || {} };
+						},
+						function () {
+							return { ok: false, json: {} };
+						}
+					);
+				})
+				.then(function (result) {
+					thinking.remove();
+					var json = result.json || {};
+					if (result.ok && typeof json.answer === 'string') {
+						var meta = '';
+						if (json.pages_read) {
+							meta = (S.read || 'Read live from %d page(s) in %s s')
+								.replace('%d', String(json.pages_read))
+								.replace('%s', json.elapsed !== undefined && json.elapsed !== null ? String(json.elapsed) : '?');
+							if (json.live === false) {
+								meta += ' \u00b7 ' + (S.saved || 'A saved copy was used for one or more pages.');
+							}
+						}
+						addMessage('bot', json.answer, { sources: json.sources || [], meta: meta, token: json.vote_token || '' });
+					} else {
+						var message = json.message ? String(json.message) : (S.error || 'Something went wrong. Please try again.');
+						addMessage('bot', message, null);
+					}
+				})
+				.catch(function () {
+					thinking.remove();
+					addMessage('bot', S.error || 'Something went wrong. Please try again.', null);
+				})
+				.then(function () {
+					setBusy(false);
+					if (!inline || !panel.hidden) {
+						input.focus();
+					}
+				});
 		});
 	}
 
-	for (var i = 0; i < roots.length; i++) {
-		build(roots[i]);
+	for (var i = 0; i < mounts.length; i++) {
+		createWidget(mounts[i]);
 	}
 })();
