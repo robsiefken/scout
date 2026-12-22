@@ -1,6 +1,6 @@
 # Scout
 
-A WordPress chatbot that reads the pages you choose in real time through a free web-scraping MCP server, then answers visitor questions from them. Version 1.2.9.
+A WordPress chatbot that reads the pages you choose in real time through a free web-scraping MCP server, then answers visitor questions from them. Version 1.2.10.
 
 ## What it does
 
@@ -16,15 +16,19 @@ Scout adds a chat widget to the site. When a visitor asks a question, the plugin
 
 ## Install
 
-1. Copy this folder to `wp-content/plugins/live-scraper-chatbot/`, or zip it with the folder name `live-scraper-chatbot` and upload it under Plugins > Add New > Upload Plugin.
-2. Activate the plugin.
+1. Make a ZIP of the `live-scraper-chatbot` folder (the ZIP must contain the folder `live-scraper-chatbot` at its top level), or copy the folder to `wp-content/plugins/live-scraper-chatbot/`.
+2. Upload the ZIP under Plugins > Add New > Upload Plugin, or activate the plugin if you copied the folder.
 3. Go to Settings > Scout and add your page URLs.
+
+A ZIP downloaded from GitHub ("Code" > "Download ZIP") has an extra top folder (`scout-main`). WordPress cannot install it on a site where Scout is not installed yet: it stops with "No valid plugins were found". Use a ZIP of the `live-scraper-chatbot` folder for a first install instead.
 
 ## Updates
 
 The plugin checks `readme.txt` on the `main` branch for a higher `Stable tag`. When there is one, WordPress shows the update on the Plugins and Updates pages. The Update Now button downloads the repository ZIP and replaces the `live-scraper-chatbot` folder in place.
 
-To release an update: change `Version` in `live-scraper-chatbot.php`, `LSC_VERSION` and `Stable tag` in `readme.txt`, then commit to `main`. The update is offered on the next WordPress update check, or right away when you click "Check again" on Dashboard > Updates.
+A ZIP downloaded from GitHub ("Code" > "Download ZIP") also installs as an update: upload it under Plugins > Add New > Upload Plugin and click "Replace current with uploaded". The plugin picks its `live-scraper-chatbot` folder out of the `scout-main` top folder, so the plugin is replaced in place and no second copy is added.
+
+To release an update: change `Version` in `live-scraper-chatbot/live-scraper-chatbot.php`, `LSC_VERSION` and `Stable tag` in `live-scraper-chatbot/readme.txt`, then commit to `main`. The update is offered on the next WordPress update check, or right away when you click "Check again" on Dashboard > Updates.
 
 ## REST endpoints
 
@@ -33,11 +37,13 @@ To release an update: change `Version` in `live-scraper-chatbot.php`, `LSC_VERSI
 
 ## Layout
 
-- `live-scraper-chatbot.php`: plugin bootstrap.
-- `includes/`: settings, MCP client, scraper, answer builder, feedback, REST routes, front-end loader, GitHub updates.
-- `assets/`: widget JS/CSS and admin JS/CSS.
-- `uninstall.php`: removes options, the feedback table and cached pages on delete.
-- `readme.txt`: WordPress plugin readme.
+All plugin files are in the `live-scraper-chatbot` folder:
+
+- `live-scraper-chatbot/live-scraper-chatbot.php`: plugin bootstrap.
+- `live-scraper-chatbot/includes/`: settings, MCP client, scraper, answer builder, feedback, REST routes, front-end loader, GitHub updates.
+- `live-scraper-chatbot/assets/`: widget JS/CSS and admin JS/CSS.
+- `live-scraper-chatbot/uninstall.php`: removes options, the feedback table and cached pages on delete.
+- `live-scraper-chatbot/readme.txt`: WordPress plugin readme.
 
 ## License
 
