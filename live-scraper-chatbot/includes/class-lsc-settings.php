@@ -312,7 +312,7 @@ class LSC_Settings {
 				<?php settings_fields( self::GROUP ); ?>
 
 				<h2 class="title">1. Pages the chatbot can search</h2>
-				<p class="description">Add, remove, edit or turn off pages. Only enabled pages are read. The chatbot reads up to <strong><?php echo (int) $s['max_urls']; ?></strong> enabled pages for each question (change this below).</p>
+				<p class="description">Add, remove, edit or turn off pages. Only enabled pages are read. The chatbot also reads links on the same site that it finds on an enabled page: up to 3 linked pages from each enabled page, and up to 6 linked pages in total for one question. The chatbot reads up to <strong><?php echo (int) $s['max_urls']; ?></strong> enabled pages for each question (change this below).</p>
 				<table class="widefat striped lsc-url-table" id="lsc-url-table">
 					<thead>
 						<tr>
