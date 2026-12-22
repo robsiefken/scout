@@ -1,6 +1,6 @@
 # Scout
 
-A WordPress chatbot that reads the pages you choose in real time through a free web-scraping MCP server, then answers visitor questions from them. Version 1.2.10.
+A WordPress chatbot that reads the pages you choose in real time through a free web-scraping MCP server, then answers visitor questions from them. Version 1.2.11.
 
 ## What it does
 
@@ -9,6 +9,7 @@ Scout adds a chat widget to the site. When a visitor asks a question, the plugin
 ## Features
 
 - Floating chat button on all public pages, or place the chat in a page with the shortcode `[scraper_chat]`.
+- Linked pages: for each enabled page, the chatbot also reads up to 3 links on the same site that it finds on that page. It reads up to 6 linked pages in total for one question. Links on a linked page are not followed.
 - Settings page (Settings > Scout): page list with on/off switches and labels, scraping service choice, optional API key, max pages per question, chat title, welcome message.
 - Test box on the settings page.
 - "Was this helpful?" thumbs up / thumbs down on every answer, with a report page (Settings > Chat Feedback).

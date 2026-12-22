@@ -4,14 +4,14 @@ Tags: chatbot, mcp, scraper, chat
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.10
+Stable tag: 1.2.11
 License: GPL-2.0-or-later
 
 A chatbot that reads the pages you choose in real time through a free web-scraping MCP server and answers visitor questions from them.
 
 == Description ==
 
-Scout adds a chat widget to the site. When a visitor asks a question, the plugin calls a free web-scraping MCP server (a cloud tool that runs a real browser) for every enabled URL, reads the live page text, and answers from that text with links to the source pages.
+Scout adds a chat widget to the site. When a visitor asks a question, the plugin calls a free web-scraping MCP server (a cloud tool that runs a real browser) for every enabled URL, reads the live page text, and answers from that text with links to the source pages. The plugin also reads links on the same site that it finds on each enabled page (up to 3 linked pages from each enabled page, and 6 linked pages in total for one question).
 
 Settings (Settings > Scout):
 
@@ -39,6 +39,9 @@ REST endpoints:
 After the first install, WordPress checks the GitHub repository (https://github.com/robsiefken/scout) for a higher Stable tag in this readme.txt on the main branch. When there is one, the update shows on the Plugins and Updates pages, and the normal Update Now button installs it. The plugin files are in the live-scraper-chatbot folder of the repository. A ZIP downloaded from GitHub also installs as an update of the existing plugin.
 
 == Changelog ==
+
+= 1.2.11 =
+* The chatbot also reads links on the same site that it finds on each enabled page. It reads up to 3 linked pages from each enabled page and 6 linked pages in total for one question.
 
 = 1.2.10 =
 * The plugin files live in the live-scraper-chatbot folder of the repository. A ZIP downloaded from GitHub now installs as an update of the existing plugin.
