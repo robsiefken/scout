@@ -49,7 +49,7 @@ class LSC_Settings {
 	public static function defaults() {
 		return array(
 			'urls'          => array(),
-			'mcp_preset'    => 'firecrawl',
+			'mcp_preset'    => 'rotate',
 			'mcp_api_key'   => '',
 			'max_urls'      => 8,
 			'show_widget'   => 1,
@@ -65,15 +65,29 @@ class LSC_Settings {
 	 * and returns page text (markdown). {{url}} in the args template is replaced by
 	 * the page URL.
 	 *
+	 * The first entry, "rotate", is not a server: it uses all the free services in
+	 * turn, one after the other, so one question does not use up the free limit of
+	 * a single service.
+	 *
 	 * @return array
 	 */
 	public static function presets() {
 		return array(
+			'rotate'    => array(
+				'label'    => 'Rotate all free services (no key needed)',
+				'endpoint' => 'All free services in turn',
+				'tool'     => 'see the list below',
+				'args'     => '',
+				'auth'     => 'none',
+				'rotate'   => true,
+				'help'     => 'No key needed. Each page read goes to the next free service: Firecrawl, Geonode, You.com, Jina AI and Exa. The starting service moves on with every question, so the free limits of all the services add up. If a service fails or is at its limit, the page is tried on the next service. The API key field is not used in this mode.',
+			),
 			'firecrawl' => array(
 				'label'    => 'Firecrawl (no key needed)',
 				'endpoint' => 'https://mcp.firecrawl.dev/v2/mcp',
 				'tool'     => 'firecrawl_scrape',
 				'args'     => '{"url":"{{url}}","formats":["markdown"],"onlyMainContent":true}',
+				'auth'     => 'bearer',
 				'help'     => 'No key needed. This uses the free keyless trial of the Firecrawl MCP server (daily limit). A free Firecrawl API key gives a higher limit.',
 			),
 			'geonode'   => array(
@@ -81,7 +95,32 @@ class LSC_Settings {
 				'endpoint' => 'https://mcp.geonode.com/mcp',
 				'tool'     => 'extract',
 				'args'     => '{"extract_request":{"url":"{{url}}","formats":["markdown"]}}',
+				'auth'     => 'bearer',
 				'help'     => 'No key needed. The free level allows 5 requests a minute. A free Geonode API key gives more requests.',
+			),
+			'you'       => array(
+				'label'    => 'You.com (no key needed)',
+				'endpoint' => 'https://api.you.com/mcp/free',
+				'tool'     => 'you-extract',
+				'args'     => '{"url":"{{url}}"}',
+				'auth'     => 'bearer',
+				'help'     => 'No key needed. The free level allows 100 page reads a day. A You.com API key gives a higher limit.',
+			),
+			'jina'      => array(
+				'label'    => 'Jina AI Reader (no key needed)',
+				'endpoint' => 'https://mcp.jina.ai/v1',
+				'tool'     => 'read_url',
+				'args'     => '{"url":"{{url}}","withAllLinks":true}',
+				'auth'     => 'bearer',
+				'help'     => 'No key needed for page reading (20 requests a minute). A free Jina API key gives 10 million tokens and a higher rate limit.',
+			),
+			'exa'       => array(
+				'label'    => 'Exa (no key needed)',
+				'endpoint' => 'https://mcp.exa.ai/mcp',
+				'tool'     => 'web_fetch_exa',
+				'args'     => '{"urls":["{{url}}"],"maxCharacters":12000}',
+				'auth'     => 'x-api-key',
+				'help'     => 'No key needed for page reading at a free rate limit. An Exa API key gives a higher limit.',
 			),
 		);
 	}
@@ -120,21 +159,60 @@ class LSC_Settings {
 	 */
 	public static function effective_mcp( $settings ) {
 		$presets = self::presets();
-		$preset  = isset( $settings['mcp_preset'] ) && isset( $presets[ $settings['mcp_preset'] ] ) ? $settings['mcp_preset'] : 'firecrawl';
+		$preset  = isset( $settings['mcp_preset'] ) && isset( $presets[ $settings['mcp_preset'] ] ) ? $settings['mcp_preset'] : 'rotate';
 		$p       = $presets[ $preset ];
+
+		// Rotation mode: no single endpoint; the scraper uses rotation_services().
+		if ( ! empty( $p['rotate'] ) ) {
+			return array(
+				'rotate'   => true,
+				'endpoint' => '',
+				'tool'     => '',
+				'args'     => '',
+				'headers'  => array(),
+			);
+		}
 
 		$headers = array();
 		$key     = isset( $settings['mcp_api_key'] ) ? trim( (string) $settings['mcp_api_key'] ) : '';
 		if ( '' !== $key ) {
-			$headers['Authorization'] = 'Bearer ' . $key;
+			if ( isset( $p['auth'] ) && 'x-api-key' === $p['auth'] ) {
+				$headers['x-api-key'] = $key;
+			} else {
+				$headers['Authorization'] = 'Bearer ' . $key;
+			}
 		}
 
 		return array(
+			'rotate'   => false,
 			'endpoint' => $p['endpoint'],
 			'tool'     => $p['tool'],
 			'args'     => $p['args'],
 			'headers'  => $headers,
 		);
+	}
+
+	/**
+	 * The free services that take turns when services rotate.
+	 *
+	 * @return array[] Each: {key, label, endpoint, tool, args, headers}
+	 */
+	public static function rotation_services() {
+		$out = array();
+		foreach ( self::presets() as $key => $p ) {
+			if ( ! empty( $p['rotate'] ) ) {
+				continue;
+			}
+			$out[] = array(
+				'key'      => $key,
+				'label'    => $p['label'],
+				'endpoint' => $p['endpoint'],
+				'tool'     => $p['tool'],
+				'args'     => $p['args'],
+				'headers'  => array(),
+			);
+		}
+		return $out;
 	}
 
 	/**
@@ -270,8 +348,8 @@ class LSC_Settings {
 		}
 
 		// Scraping service.
-		$preset            = isset( $input['mcp_preset'] ) ? sanitize_key( (string) $input['mcp_preset'] ) : 'firecrawl';
-		$out['mcp_preset'] = isset( $presets[ $preset ] ) ? $preset : 'firecrawl';
+		$preset            = isset( $input['mcp_preset'] ) ? sanitize_key( (string) $input['mcp_preset'] ) : 'rotate';
+		$out['mcp_preset'] = isset( $presets[ $preset ] ) ? $preset : 'rotate';
 		$out['mcp_api_key'] = isset( $input['mcp_api_key'] ) ? trim( sanitize_text_field( (string) $input['mcp_api_key'] ) ) : '';
 
 		$max             = isset( $input['max_urls'] ) ? absint( $input['max_urls'] ) : $defaults['max_urls'];
@@ -296,7 +374,7 @@ class LSC_Settings {
 		}
 		$s       = self::get();
 		$presets = self::presets();
-		$preset  = isset( $presets[ $s['mcp_preset'] ] ) ? $s['mcp_preset'] : 'firecrawl';
+		$preset  = isset( $presets[ $s['mcp_preset'] ] ) ? $s['mcp_preset'] : 'rotate';
 		$mcp     = self::effective_mcp( $s );
 		$rows    = $s['urls'];
 		?>
@@ -371,7 +449,7 @@ class LSC_Settings {
 				</template>
 
 				<h2 class="title">2. Web-scraping MCP server</h2>
-				<p class="description">This is the tool that fetches and reads each page live, in a real browser in the cloud. Both options work without any account or key.</p>
+				<p class="description">This is the tool that fetches and reads each page live, in a real browser in the cloud. All options work without any account or key. The default, "Rotate all free services", uses all of them in turn so their free limits add up.</p>
 				<table class="form-table" role="presentation">
 					<tr>
 						<th scope="row"><label for="lsc-mcp-preset">Scraping service</label></th>
@@ -389,7 +467,7 @@ class LSC_Settings {
 						<th scope="row"><label for="lsc-mcp-key">API key (optional)</label></th>
 						<td>
 							<input type="password" class="regular-text" id="lsc-mcp-key" name="lsc_settings[mcp_api_key]" value="<?php echo esc_attr( $s['mcp_api_key'] ); ?>" autocomplete="new-password" spellcheck="false">
-							<p class="description">Leave empty to use the free level of Firecrawl or Geonode.</p>
+							<p class="description">Used for the service you pick above. Leave empty to use the free level. Not used when the services rotate.</p>
 						</td>
 					</tr>
 					<tr>
