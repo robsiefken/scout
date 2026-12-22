@@ -1,6 +1,9 @@
 <?php
 /**
- * Minimal MCP (Model Context Protocol) client over HTTP.
+ * Small MCP client for Streamable HTTP servers.
+ *
+ * It does the minimum that the chatbot needs: initialize a session, then call
+ * one tool with several argument sets (in parallel when cURL is available).
  *
  * @package LiveScraperChatbot
  */
@@ -8,15 +11,12 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Talks to a remote MCP server with JSON-RPC 2.0 over HTTP.
- *
- * Some servers answer with plain JSON and some with a one-event SSE stream.
- * Both are read here. A session id given by the server is sent back on later calls.
+ * MCP client.
  */
 class LSC_MCP_Client {
 
 	/**
-	 * Server endpoint URL.
+	 * MCP endpoint URL.
 	 *
 	 * @var string
 	 */
@@ -30,14 +30,21 @@ class LSC_MCP_Client {
 	private $headers;
 
 	/**
-	 * Session id from the server, when it gives one.
+	 * Session ID from the server, when it sends one.
 	 *
 	 * @var string
 	 */
-	private $session = '';
+	private $session_id = '';
 
 	/**
-	 * Set up the client.
+	 * JSON-RPC message ID counter.
+	 *
+	 * @var int
+	 */
+	private $next_id = 1;
+
+	/**
+	 * Constructor.
 	 *
 	 * @param string $endpoint MCP endpoint URL.
 	 * @param array  $headers  Extra headers.
@@ -48,363 +55,404 @@ class LSC_MCP_Client {
 	}
 
 	/**
-	 * Start a session: initialize, then notifications/initialized.
+	 * Send initialize and notifications/initialized.
 	 *
-	 * @param int $timeout Seconds.
-	 * @return array {ok: bool, error: string, init: array}
+	 * @param int $timeout Timeout in seconds.
+	 * @return array {ok, error}
 	 */
 	public function initialize( $timeout = 20 ) {
-		$res = $this->rpc(
-			'initialize',
-			array(
-				'protocolVersion' => '2025-03-26',
-				'capabilities'    => new stdClass(),
+		$id      = $this->next_id++;
+		$payload = array(
+			'jsonrpc' => '2.0',
+			'id'      => $id,
+			'method'  => 'initialize',
+			'params'  => array(
+				'protocolVersion' => '2025-11-25',
+				'capabilities'    => (object) array(),
 				'clientInfo'      => array(
-					'name'    => 'Scout',
+					'name'    => 'scout',
 					'version' => defined( 'LSC_VERSION' ) ? LSC_VERSION : '1.0.0',
 				),
 			),
-			$timeout
 		);
 
-		if ( ! $res['ok'] ) {
-			return array( 'ok' => false, 'error' => $res['error'], 'init' => array() );
+		$res = $this->post( $this->endpoint, $this->base_headers(), wp_json_encode( $payload ), $timeout );
+		if ( empty( $res['ok'] ) ) {
+			return array( 'ok' => false, 'error' => $res['error'] );
 		}
 
-		// Tell the server the session is ready. A failure here is not fatal.
-		$this->notify( 'notifications/initialized', new stdClass(), min( 10, $timeout ) );
+		$sid = self::header_value( $res['headers'], 'mcp-session-id' );
+		if ( '' !== $sid ) {
+			$this->session_id = $sid;
+		}
 
-		return array( 'ok' => true, 'error' => '', 'init' => $res['result'] );
+		$msg = self::parse_rpc( $res['body'], $id );
+		if ( is_array( $msg ) && isset( $msg['error'] ) ) {
+			return array( 'ok' => false, 'error' => self::rpc_error_text( $msg['error'] ) );
+		}
+		if ( ! is_array( $msg ) ) {
+			return array( 'ok' => false, 'error' => 'Unexpected reply from the MCP server: ' . self::snippet( $res['body'] ) );
+		}
+
+		// Tell the server that we are ready. No reply is needed.
+		$note = wp_json_encode( array( 'jsonrpc' => '2.0', 'method' => 'notifications/initialized' ) );
+		$this->post( $this->endpoint, $this->base_headers(), $note, min( 10, max( 3, $timeout ) ) );
+
+		return array( 'ok' => true, 'error' => '' );
 	}
 
 	/**
-	 * Call a tool once.
+	 * Call one tool many times. Returns one result per argument set, in order.
 	 *
-	 * @param string $tool    Tool name.
-	 * @param array  $args    Tool arguments.
-	 * @param int    $timeout Seconds.
-	 * @return array {ok: bool, error: string, text: string}
-	 */
-	public function call_tool( $tool, $args, $timeout = 30 ) {
-		$res = $this->rpc(
-			'tools/call',
-			array(
-				'name'      => (string) $tool,
-				'arguments' => is_array( $args ) ? $args : new stdClass(),
-			),
-			$timeout
-		);
-
-		if ( ! $res['ok'] ) {
-			return array( 'ok' => false, 'error' => $res['error'], 'text' => '' );
-		}
-
-		$result = $res['result'];
-		$text   = $this->result_text( $result );
-		if ( '' === $text ) {
-			return array( 'ok' => false, 'error' => 'The tool returned no text.', 'text' => '' );
-		}
-		return array( 'ok' => true, 'error' => '', 'text' => $text );
-	}
-
-	/**
-	 * Call a tool for several argument sets at the same time.
-	 *
-	 * @param string $tool    Tool name.
+	 * @param string $tool     Tool name.
 	 * @param array  $args_list List of argument arrays.
-	 * @param int    $timeout Seconds per call.
-	 * @return array Results in the same order as $args_list.
+	 * @param int    $timeout  Timeout in seconds for each call.
+	 * @return array[] Each: {ok, error, text}
 	 */
 	public function call_tool_many( $tool, $args_list, $timeout = 30 ) {
 		$args_list = array_values( $args_list );
-		$n         = count( $args_list );
-		if ( $n < 2 || ! function_exists( 'curl_multi_init' ) ) {
-			$out = array();
-			foreach ( $args_list as $args ) {
-				$out[] = $this->call_tool( $tool, $args, $timeout );
+		$requests  = array();
+		foreach ( $args_list as $i => $args ) {
+			$id = $this->next_id++;
+			$requests[ $i ] = array(
+				'id'   => $id,
+				'body' => wp_json_encode(
+					array(
+						'jsonrpc' => '2.0',
+						'id'      => $id,
+						'method'  => 'tools/call',
+						'params'  => array(
+							'name'      => (string) $tool,
+							'arguments' => empty( $args ) ? (object) array() : $args,
+						),
+					)
+				),
+			);
+		}
+
+		$results = array();
+		if ( count( $requests ) <= 1 || ! function_exists( 'curl_multi_init' ) ) {
+			foreach ( $requests as $i => $req ) {
+				$res         = $this->post( $this->endpoint, $this->base_headers(), $req['body'], $timeout );
+				$results[ $i ] = $this->interpret( $res, $req['id'] );
 			}
-			return $out;
+			return $results;
 		}
 
 		$mh      = curl_multi_init();
 		$handles = array();
-		foreach ( $args_list as $i => $args ) {
-			$payload = array(
-				'jsonrpc' => '2.0',
-				'id'      => self::next_id(),
-				'method'  => 'tools/call',
-				'params'  => array(
-					'name'      => (string) $tool,
-					'arguments' => is_array( $args ) ? $args : array(),
-				),
+		foreach ( $requests as $i => $req ) {
+			$ch = curl_init( $this->endpoint );
+			if ( false === $ch ) {
+				$results[ $i ] = array( 'ok' => false, 'error' => 'cURL could not start.', 'text' => '' );
+				continue;
+			}
+			curl_setopt_array(
+				$ch,
+				array(
+					CURLOPT_POST           => true,
+					CURLOPT_POSTFIELDS     => $req['body'],
+					CURLOPT_HTTPHEADER     => self::header_lines( $this->base_headers() ),
+					CURLOPT_RETURNTRANSFER => true,
+					CURLOPT_HEADER         => true,
+					CURLOPT_FOLLOWLOCATION => false,
+					CURLOPT_CONNECTTIMEOUT => 10,
+					CURLOPT_TIMEOUT        => $timeout,
+					CURLOPT_SSL_VERIFYPEER => true,
+					CURLOPT_SSL_VERIFYHOST => 2,
+					CURLOPT_USERAGENT      => 'Scout/' . ( defined( 'LSC_VERSION' ) ? LSC_VERSION : '1.0.0' ),
+				)
 			);
-			$ch = $this->make_handle( $payload, $timeout );
 			curl_multi_add_handle( $mh, $ch );
-			$handles[ $i ] = $ch;
+			$handles[ $i ] = array( 'ch' => $ch, 'id' => $req['id'] );
 		}
 
 		$deadline = microtime( true ) + $timeout + 5;
 		do {
-			$status = curl_multi_exec( $mh, $running );
-			if ( $running ) {
+			$status = curl_multi_exec( $mh, $active );
+			if ( $active ) {
 				curl_multi_select( $mh, 1.0 );
 			}
-		} while ( $running && microtime( true ) < $deadline && CURLM_OK === $status );
+		} while ( $active && CURLM_OK === $status && microtime( true ) < $deadline );
 
-		$out = array();
-		foreach ( $handles as $i => $ch ) {
-			$body   = (string) curl_multi_getcontent( $ch );
-			$errno  = curl_errno( $ch );
-			$err    = curl_error( $ch );
-			$code   = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE );
-			$sid    = (string) curl_getinfo( $ch, CURLINFO_HEADER_SIZE );
-			$raw    = (string) curl_multi_getcontent( $ch );
-			$header = substr( $raw, 0, $sid );
-			curl_multi_remove_handle( $mh, $ch );
-			curl_close( $ch );
+		foreach ( $handles as $i => $h ) {
+			$raw    = curl_multi_getcontent( $h['ch'] );
+			$errno  = curl_errno( $h['ch'] );
+			$err    = curl_error( $h['ch'] );
+			$code   = (int) curl_getinfo( $h['ch'], CURLINFO_RESPONSE_CODE );
+			$hsize  = (int) curl_getinfo( $h['ch'], CURLINFO_HEADER_SIZE );
+			curl_multi_remove_handle( $mh, $h['ch'] );
 
-			if ( '' !== $this->session && false === strpos( $header, $this->session ) ) {
-				$header = substr( $body, 0, $sid );
+			if ( $errno || false === $raw || null === $raw ) {
+				$results[ $i ] = array( 'ok' => false, 'error' => 'Connection failed: ' . ( '' !== $err ? $err : 'no reply' ), 'text' => '' );
+				continue;
 			}
-			$out[ $i ] = $this->parse_result( $body, $errno, $err, $code );
+
+			$body = substr( $raw, $hsize );
+			$res  = array(
+				'ok'    => ( $code >= 200 && $code < 300 ),
+				'body'  => $body,
+				'error' => ( $code >= 200 && $code < 300 ) ? '' : trim( 'HTTP ' . $code . ' ' . self::snippet( $body ) ),
+			);
+			$results[ $i ] = $this->interpret( $res, $h['id'] );
 		}
 		curl_multi_close( $mh );
 
-		ksort( $out );
-		return array_values( $out );
+		// Keep the order of the input list.
+		ksort( $results );
+		return $results;
 	}
 
 	/**
-	 * Send a JSON-RPC request and read the reply.
-	 *
-	 * @param string $method  Method.
-	 * @param mixed  $params  Parameters.
-	 * @param int    $timeout Seconds.
-	 * @return array {ok: bool, error: string, result: mixed}
-	 */
-	private function rpc( $method, $params, $timeout ) {
-		$payload = array(
-			'jsonrpc' => '2.0',
-			'id'      => self::next_id(),
-			'method'  => $method,
-			'params'  => $params,
-		);
-		$res = wp_remote_post(
-			$this->endpoint,
-			array(
-				'timeout'     => $timeout,
-				'redirection' => 3,
-				'headers'     => $this->request_headers(),
-				'body'        => wp_json_encode( $payload ),
-			)
-		);
-
-		if ( is_wp_error( $res ) ) {
-			return array( 'ok' => false, 'error' => $res->get_error_message(), 'result' => null );
-		}
-
-		$code = (int) wp_remote_retrieve_response_code( $res );
-		$body = (string) wp_remote_retrieve_body( $res );
-
-		// Keep the session id the server gives us.
-		$headers = wp_remote_retrieve_header( $res, 'mcp-session-id' );
-		if ( is_array( $headers ) ) {
-			$headers = end( $headers );
-		}
-		if ( $headers ) {
-			$this->session = (string) $headers;
-		} elseif ( preg_match( '/^mcp-session-id:\s*(\S+)/mi', $body, $m ) ) {
-			$this->session = $m[1];
-		}
-
-		return $this->parse_result( $body, 0, '', $code );
-	}
-
-	/**
-	 * Send a notification (no reply needed).
-	 *
-	 * @param string $method  Method.
-	 * @param mixed  $params  Parameters.
-	 * @param int    $timeout Seconds.
-	 */
-	private function notify( $method, $params, $timeout ) {
-		wp_remote_post(
-			$this->endpoint,
-			array(
-				'timeout'     => $timeout,
-				'redirection' => 2,
-				'headers'     => $this->request_headers(),
-				'body'        => wp_json_encode(
-					array(
-						'jsonrpc' => '2.0',
-						'method'  => $method,
-						'params'  => $params,
-					)
-				),
-			)
-		);
-	}
-
-	/**
-	 * HTTP headers for a request.
+	 * Base request headers.
 	 *
 	 * @return array
 	 */
-	private function request_headers() {
+	private function base_headers() {
 		$headers = array(
 			'Content-Type' => 'application/json',
 			'Accept'       => 'application/json, text/event-stream',
 		);
 		foreach ( $this->headers as $name => $value ) {
-			if ( is_string( $name ) && '' !== $name && is_scalar( $value ) && '' !== (string) $value ) {
-				$headers[ $name ] = (string) $value;
-			}
+			$headers[ $name ] = $value;
 		}
-		if ( '' !== $this->session ) {
-			$headers['Mcp-Session-Id'] = $this->session;
+		if ( '' !== $this->session_id ) {
+			$headers['Mcp-Session-Id'] = $this->session_id;
 		}
 		return $headers;
 	}
 
 	/**
-	 * Build a curl handle for a JSON-RPC request.
+	 * POST a JSON body. Uses the WordPress HTTP API.
 	 *
-	 * @param array $payload Payload.
-	 * @param int   $timeout Seconds.
-	 * @return resource|CurlHandle
+	 * @param string $url     URL.
+	 * @param array  $headers Headers.
+	 * @param string $body    JSON body.
+	 * @param int    $timeout Timeout in seconds.
+	 * @return array {ok, status, headers, body, error}
 	 */
-	private function make_handle( $payload, $timeout ) {
-		$headers = array();
-		foreach ( $this->request_headers() as $name => $value ) {
-			$headers[] = $name . ': ' . $value;
-		}
-		$ch = curl_init( $this->endpoint );
-		curl_setopt_array(
-			$ch,
+	private function post( $url, $headers, $body, $timeout ) {
+		$res = wp_remote_post(
+			$url,
 			array(
-				CURLOPT_POST           => true,
-				CURLOPT_POSTFIELDS     => wp_json_encode( $payload ),
-				CURLOPT_HTTPHEADER     => $headers,
-				CURLOPT_RETURNTRANSFER => true,
-				CURLOPT_TIMEOUT        => $timeout,
-				CURLOPT_FOLLOWLOCATION => true,
-				CURLOPT_MAXREDIRS      => 3,
+				'timeout'     => $timeout,
+				'redirection' => 0,
+				'headers'     => $headers,
+				'body'        => $body,
+				'data_format' => 'body',
+				'user-agent'  => 'Scout/' . ( defined( 'LSC_VERSION' ) ? LSC_VERSION : '1.0.0' ),
 			)
 		);
-		return $ch;
+
+		if ( is_wp_error( $res ) ) {
+			return array( 'ok' => false, 'status' => 0, 'headers' => array(), 'body' => '', 'error' => $res->get_error_message() );
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $res );
+		$raw  = wp_remote_retrieve_headers( $res );
+		$hdrs = array();
+		if ( is_object( $raw ) && method_exists( $raw, 'getAll' ) ) {
+			$hdrs = $raw->getAll();
+		} elseif ( is_array( $raw ) ) {
+			$hdrs = $raw;
+		} elseif ( $raw instanceof Traversable ) {
+			$hdrs = iterator_to_array( $raw );
+		}
+		$text = (string) wp_remote_retrieve_body( $res );
+
+		return array(
+			'ok'      => ( $code >= 200 && $code < 300 ),
+			'status'  => $code,
+			'headers' => $hdrs,
+			'body'    => $text,
+			'error'   => ( $code >= 200 && $code < 300 ) ? '' : trim( 'HTTP ' . $code . ' ' . self::snippet( $text ) ),
+		);
 	}
 
 	/**
-	 * Read the JSON-RPC reply from a plain JSON or SSE body.
+	 * Turn an HTTP reply into {ok, error, text}.
 	 *
-	 * @param string $body    Response body.
-	 * @param int    $errno   Curl error number.
-	 * @param string $err     Curl error text.
-	 * @param int    $code    HTTP status code.
-	 * @return array {ok: bool, error: string, result: mixed}
+	 * @param array $res HTTP result.
+	 * @param int   $id  JSON-RPC request ID.
+	 * @return array
 	 */
-	private function parse_result( $body, $errno, $err, $code ) {
-		if ( $errno ) {
-			return array( 'ok' => false, 'error' => 'HTTP error: ' . $err, 'result' => null );
+	private function interpret( $res, $id ) {
+		$out = array( 'ok' => false, 'error' => '', 'text' => '' );
+		if ( empty( $res['ok'] ) ) {
+			$out['error'] = isset( $res['error'] ) && '' !== $res['error'] ? $res['error'] : 'The scraping service did not answer.';
+			return $out;
 		}
 
-		$messages = array();
-		$trimmed  = ltrim( (string) $body );
-		if ( '' !== $trimmed && '{' === $trimmed[0] ) {
-			$messages[] = $trimmed;
-		} else {
-			// SSE: collect the data lines of each event.
-			$data = array();
-			foreach ( preg_split( '/\r?\n/', (string) $body ) as $line ) {
-				$line = rtrim( $line, "\r" );
-				if ( '' === $line ) {
-					if ( $data ) {
-						$messages[] = implode( "\n", $data );
-						$data       = array();
-					}
-					continue;
-				}
-				if ( 0 === strpos( $line, 'data:' ) ) {
-					$data[] = ltrim( substr( $line, 5 ) );
-				}
-			}
-			if ( $data ) {
-				$messages[] = implode( "\n", $data );
-			}
+		$msg = self::parse_rpc( $res['body'], $id );
+		if ( ! is_array( $msg ) ) {
+			$out['error'] = 'Unexpected reply from the MCP server: ' . self::snippet( $res['body'] );
+			return $out;
+		}
+		if ( isset( $msg['error'] ) ) {
+			$out['error'] = self::rpc_error_text( $msg['error'] );
+			return $out;
 		}
 
-		foreach ( $messages as $message ) {
-			$json = json_decode( $message, true );
-			if ( ! is_array( $json ) ) {
-				continue;
-			}
-			if ( isset( $json['error'] ) && ! isset( $json['result'] ) ) {
-				$msg = isset( $json['error']['message'] ) ? (string) $json['error']['message'] : 'The MCP server returned an error.';
-				return array( 'ok' => false, 'error' => $msg, 'result' => null );
-			}
-			if ( array_key_exists( 'result', $json ) && ! isset( $json['method'] ) ) {
-				return array( 'ok' => true, 'error' => '', 'result' => $json['result'] );
-			}
+		$result = isset( $msg['result'] ) && is_array( $msg['result'] ) ? $msg['result'] : array();
+		$text   = self::collect_text( $result );
+
+		if ( ! empty( $result['isError'] ) ) {
+			$out['error'] = self::tool_error_text( $text );
+			return $out;
+		}
+		if ( '' === trim( $text ) ) {
+			$out['error'] = 'The scraping tool returned no text.';
+			return $out;
 		}
 
-		if ( $code >= 400 ) {
-			return array( 'ok' => false, 'error' => 'HTTP ' . $code . '. ' . self::snippet( $body ), 'result' => null );
-		}
-		return array( 'ok' => false, 'error' => 'The MCP server returned an empty reply.', 'result' => null );
+		$out['ok']   = true;
+		$out['text'] = $text;
+		return $out;
 	}
 
 	/**
-	 * Join the text parts of a tools/call result.
+	 * Join all text parts of a tool result.
 	 *
-	 * @param mixed $result Result.
+	 * @param array $result Tool result object.
 	 * @return string
 	 */
-	private function result_text( $result ) {
-		if ( is_string( $result ) ) {
-			return $result;
-		}
-		if ( ! is_array( $result ) ) {
-			return '';
-		}
+	private static function collect_text( $result ) {
 		$parts = array();
 		if ( isset( $result['content'] ) && is_array( $result['content'] ) ) {
 			foreach ( $result['content'] as $item ) {
-				if ( is_array( $item ) && isset( $item['type'], $item['text'] ) && 'text' === $item['type'] ) {
-					$parts[] = (string) $item['text'];
+				if ( is_array( $item ) && isset( $item['type'], $item['text'] ) && 'text' === $item['type'] && is_string( $item['text'] ) ) {
+					$parts[] = $item['text'];
 				}
 			}
 		}
-		if ( ! $parts && isset( $result['structuredContent'] ) ) {
+		if ( empty( $parts ) && isset( $result['structuredContent'] ) ) {
 			$parts[] = wp_json_encode( $result['structuredContent'] );
-		}
-		if ( ! $parts ) {
-			return '';
 		}
 		return implode( "\n", $parts );
 	}
 
 	/**
-	 * Next JSON-RPC id.
+	 * Find the JSON-RPC message with the given ID in a JSON or SSE body.
 	 *
-	 * @return int
+	 * @param string $body Response body.
+	 * @param int    $id   Request ID.
+	 * @return array|null
 	 */
-	private static function next_id() {
-		static $id = 0;
-		$id++;
-		return $id;
+	private static function parse_rpc( $body, $id ) {
+		$body     = (string) $body;
+		$trim     = ltrim( $body );
+		$messages = array();
+
+		if ( '' !== $trim && ( '{' === $trim[0] || '[' === $trim[0] ) ) {
+			$decoded = json_decode( $trim, true );
+			if ( is_array( $decoded ) ) {
+				$messages = ( isset( $decoded[0] ) && is_array( $decoded[0] ) ) ? $decoded : array( $decoded );
+			}
+		} else {
+			foreach ( preg_split( '/\r\n|\r|\n/', $body ) as $line ) {
+				if ( 0 !== strpos( $line, 'data:' ) ) {
+					continue;
+				}
+				$data = trim( substr( $line, 5 ) );
+				if ( '' === $data || '[DONE]' === $data ) {
+					continue;
+				}
+				$decoded = json_decode( $data, true );
+				if ( is_array( $decoded ) ) {
+					$messages[] = $decoded;
+				}
+			}
+		}
+
+		$fallback = null;
+		foreach ( $messages as $m ) {
+			if ( ! is_array( $m ) ) {
+				continue;
+			}
+			if ( isset( $m['id'] ) && (string) $m['id'] === (string) $id ) {
+				return $m;
+			}
+			if ( null === $fallback && ( isset( $m['result'] ) || isset( $m['error'] ) ) ) {
+				$fallback = $m;
+			}
+		}
+		return $fallback;
 	}
 
 	/**
-	 * Short clean text from a response body.
+	 * Error text from a JSON-RPC error object.
 	 *
-	 * @param string $body Body.
+	 * @param mixed $error Error value.
+	 * @return string
+	 */
+	private static function rpc_error_text( $error ) {
+		if ( is_array( $error ) && isset( $error['message'] ) ) {
+			return (string) $error['message'];
+		}
+		return is_string( $error ) ? $error : 'The MCP server returned an error.';
+	}
+
+	/**
+	 * Short message from a tool error payload.
+	 *
+	 * @param string $text Tool error text.
+	 * @return string
+	 */
+	private static function tool_error_text( $text ) {
+		$decoded = json_decode( $text, true );
+		if ( is_array( $decoded ) ) {
+			foreach ( array( 'message', 'error', 'detail', 'error_message' ) as $key ) {
+				if ( isset( $decoded[ $key ] ) && is_string( $decoded[ $key ] ) && '' !== $decoded[ $key ] ) {
+					return $decoded[ $key ];
+				}
+			}
+		}
+		$text = trim( wp_strip_all_tags( (string) $text ) );
+		return '' !== $text ? self::snippet( $text ) : 'The scraping tool returned an error.';
+	}
+
+	/**
+	 * Make a plain-text snippet from a body.
+	 *
+	 * @param string $body Text.
 	 * @return string
 	 */
 	private static function snippet( $body ) {
-		$text = trim( wp_strip_all_tags( (string) $body ) );
-		if ( strlen( $text ) > 200 ) {
-			$text = substr( $text, 0, 200 ) . '…';
+		$body = trim( preg_replace( '/\s+/', ' ', wp_strip_all_tags( (string) $body ) ) );
+		if ( '' === $body ) {
+			return '';
 		}
-		return $text;
+		return function_exists( 'mb_substr' ) ? mb_substr( $body, 0, 200 ) : substr( $body, 0, 200 );
 	}
+
+	/**
+	 * Read one header value.
+	 *
+	 * @param array  $headers Headers.
+	 * @param string $name    Header name (lower case).
+	 * @return string
+	 */
+	private static function header_value( $headers, $name ) {
+		foreach ( $headers as $k => $v ) {
+			if ( strtolower( (string) $k ) === $name ) {
+				return is_array( $v ) ? (string) reset( $v ) : (string) $v;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Convert headers to "Name: value" lines for cURL.
+	 *
+	 * @param array $headers Headers.
+	 * @return array
+	 */
+	private static function header_lines( $headers ) {
+		$lines = array();
+		foreach ( $headers as $name => $value ) {
+			$lines[] = $name . ': ' . $value;
+		}
+		return $lines;
+	}
+
 }
