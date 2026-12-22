@@ -257,6 +257,7 @@ class LSC_Settings {
 			'LSC_ADMIN',
 			array(
 				'restUrl' => esc_url_raw( rest_url( 'live-scraper-chat/v1/ask' ) ),
+				'nonce'   => wp_create_nonce( 'wp_rest' ),
 				'presets' => $presets,
 			)
 		);

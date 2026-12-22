@@ -4,7 +4,7 @@ Tags: chatbot, mcp, scraper, chat
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.13
+Stable tag: 1.2.14
 License: GPL-2.0-or-later
 
 A chatbot that reads the pages you choose in real time through a free web-scraping MCP server and answers visitor questions from them.
@@ -59,6 +59,9 @@ After the first install, WordPress checks the GitHub repository (https://github.
 Each push to main also builds scout.zip and puts it on the release for the version in this readme.txt: tag v<version> and title "Scout <version>".
 
 == Changelog ==
+
+= 1.2.14 =
+* The Test the chatbot box now tells the admin when Firecrawl has no API key, or when Firecrawl does not accept the API key. This shows why a saved copy was used.
 
 = 1.2.13 =
 * New: five free scraping services without a key: Firecrawl, Geonode, You.com, Jina AI Reader and Exa.

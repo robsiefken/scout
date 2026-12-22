@@ -1,6 +1,6 @@
 # Scout
 
-A WordPress chatbot that reads the pages you choose in real time through free web-scraping MCP servers, then answers visitor questions from them. Version 1.2.13.
+A WordPress chatbot that reads the pages you choose in real time through free web-scraping MCP servers, then answers visitor questions from them. Version 1.2.14.
 
 ## What it does
 
@@ -13,7 +13,7 @@ Five free services work without a key: Firecrawl, Geonode, You.com, Jina AI Read
 - Floating chat button on all public pages, or place the chat in a page with the shortcode `[scraper_chat]`.
 - Linked pages: for each enabled page, the chatbot also reads up to 3 links on the same site that it finds on that page. It reads up to 6 linked pages in total for one question. Links on a linked page are not followed.
 - Settings page (Settings > Scout): page list with on/off switches and labels, scraping service choice (rotate all free services, or one of the five), optional API key for a single service, max pages per question, chat title, welcome message.
-- Test box on the settings page.
+- Test box on the settings page. When Firecrawl is the chosen service, it tells the admin when Firecrawl has no API key, or when Firecrawl does not accept the API key.
 - "Was this helpful?" thumbs up / thumbs down on every answer, with a report page (Settings > Chat Feedback).
 - Updates from this repository after the first install.
 
