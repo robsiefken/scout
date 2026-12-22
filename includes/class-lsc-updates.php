@@ -92,7 +92,8 @@ class LSC_Updates {
 			$transient->response = array();
 		}
 		$basename = plugin_basename( LSC_FILE );
-		$transient->response[ $basename ] = array(
+		// WordPress reads the update entry as an object (for example $update->new_version).
+		$transient->response[ $basename ] = (object) array(
 			'slug'         => 'scout',
 			'plugin'       => $basename,
 			'new_version'  => $remote,
