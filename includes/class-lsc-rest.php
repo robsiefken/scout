@@ -130,23 +130,65 @@ class LSC_Rest {
 		$start  = microtime( true );
 		$scrape = LSC_Scraper::scrape( $rows, $settings );
 
+		// Extra notes for a logged-in admin (the Test the chatbot box).
+		$is_admin    = current_user_can( 'manage_options' );
+		$admin_notes = $is_admin ? self::test_notices( $settings, $scrape['errors'] ) : array();
+
 		if ( empty( $scrape['pages'] ) ) {
-			$detail = ! empty( $scrape['errors'] ) ? ' (' . implode( '; ', array_slice( $scrape['errors'], 0, 3 ) ) . ')' : '';
-			return new WP_Error( 'lsc_read_failed', 'I could not read the pages right now. Please try again in a moment.' . $detail, array( 'status' => 502 ) );
+			$detail  = ! empty( $scrape['errors'] ) ? ' (' . implode( '; ', array_slice( $scrape['errors'], 0, 3 ) ) . ')' : '';
+			$message = 'I could not read the pages right now. Please try again in a moment.' . $detail;
+			if ( ! empty( $admin_notes ) ) {
+				$message .= ' ' . implode( ' ', $admin_notes );
+			}
+			return new WP_Error( 'lsc_read_failed', $message, array( 'status' => 502 ) );
 		}
 
 		$answer = LSC_Answer::build( $question, $scrape['pages'] );
 
-		return rest_ensure_response(
-			array(
-				'answer'     => $answer['answer'],
-				'sources'    => $answer['sources'],
-				'vote_token' => LSC_Feedback::make_token( $question, $answer['answer'], $answer['sources'] ),
-				'pages_read' => count( $scrape['pages'] ),
-				'live'       => ! in_array( true, array_column( $scrape['pages'], 'cached' ), true ),
-				'elapsed'    => number_format( microtime( true ) - $start, 2, '.', '' ),
-			)
+		$data = array(
+			'answer'     => $answer['answer'],
+			'sources'    => $answer['sources'],
+			'vote_token' => LSC_Feedback::make_token( $question, $answer['answer'], $answer['sources'] ),
+			'pages_read' => count( $scrape['pages'] ),
+			'live'       => ! in_array( true, array_column( $scrape['pages'], 'cached' ), true ),
+			'elapsed'    => number_format( microtime( true ) - $start, 2, '.', '' ),
 		);
+		if ( $is_admin ) {
+			$data['notices'] = $admin_notes;
+		}
+
+		return rest_ensure_response( $data );
+	}
+
+	/**
+	 * Notes for a logged-in admin about a test read: why a saved copy was used.
+	 *
+	 * This covers the two Firecrawl key problems: no key is set (so the free
+	 * trial is used and can fail) and a key that Firecrawl does not accept.
+	 *
+	 * @param array    $settings Plugin settings.
+	 * @param string[] $errors   Live read errors from the scraper.
+	 * @return string[] Notice texts.
+	 */
+	public static function test_notices( $settings, $errors ) {
+		$notices = array();
+		if ( empty( $errors ) ) {
+			return $notices;
+		}
+		$preset = isset( $settings['mcp_preset'] ) ? (string) $settings['mcp_preset'] : '';
+		if ( 'firecrawl' !== $preset ) {
+			return $notices;
+		}
+		$key = isset( $settings['mcp_api_key'] ) ? trim( (string) $settings['mcp_api_key'] ) : '';
+		if ( '' === $key ) {
+			$notices[] = 'Firecrawl has no API key, so the free Firecrawl trial was used. It failed or reached its limit, and a saved copy was used for at least one page. Add a free Firecrawl API key under Settings > Scout to get a higher limit.';
+			return $notices;
+		}
+		$text = implode( ' | ', (array) $errors );
+		if ( preg_match( '/\b(401|403)\b|unauthori[sz]ed|forbidden|invalid api key|api key (is )?(invalid|missing|wrong|incorrect)|incorrect api key/i', $text ) ) {
+			$notices[] = 'Firecrawl did not accept the API key. Check the API key under Settings > Scout. A saved copy was used for the pages Firecrawl could not read.';
+		}
+		return $notices;
 	}
 
 	/**

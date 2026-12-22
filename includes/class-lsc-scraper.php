@@ -116,12 +116,12 @@ class LSC_Scraper {
 			}
 
 			// Live read failed. Use the last good copy if there is one.
+			$err  = ! empty( $res['error'] ) ? $res['error'] : 'no text was returned';
 			$page = self::from_cache( $url, $label );
 			if ( $page ) {
 				$result['pages'][]  = $page;
-				$result['errors'][] = $url . ': live read failed, used a saved copy';
+				$result['errors'][] = $url . ': live read failed (' . $err . '), used a saved copy';
 			} else {
-				$err                = ! empty( $res['error'] ) ? $res['error'] : 'no text was returned';
 				$result['errors'][] = $url . ': ' . $err;
 			}
 		}
@@ -158,12 +158,12 @@ class LSC_Scraper {
 					continue;
 				}
 
+				$err  = ! empty( $res['error'] ) ? $res['error'] : 'no text was returned';
 				$page = self::from_cache( $url, $label );
 				if ( $page ) {
 					$result['pages'][]  = $page;
-					$result['errors'][] = $url . ': live read failed, used a saved copy';
+					$result['errors'][] = $url . ': live read failed (' . $err . '), used a saved copy';
 				} else {
-					$err                = ! empty( $res['error'] ) ? $res['error'] : 'no text was returned';
 					$result['errors'][] = $url . ': ' . $err;
 				}
 			}

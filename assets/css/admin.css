@@ -62,6 +62,16 @@
 	color: #b32d2e;
 }
 
+.lsc-admin .lsc-test-notice {
+	margin-bottom: 10px;
+	padding: 8px 10px;
+	color: #1d2327;
+	background: #fcf9e8;
+	border: 1px solid #dba617;
+	border-left: 4px solid #dba617;
+	border-radius: 3px;
+}
+
 /* Chat Feedback page. */
 .lsc-feedback-page .lsc-cards {
 	display: flex;

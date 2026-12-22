@@ -117,7 +117,7 @@
 
 				fetch(cfg.restUrl, {
 					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
+					headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': cfg.nonce || '' },
 					body: JSON.stringify({ question: question })
 				})
 					.then(function (response) {
@@ -133,6 +133,15 @@
 					.then(function (result) {
 						var json = result.json || {};
 						testResult.hidden = false;
+
+						if (json.notices && json.notices.length) {
+							json.notices.forEach(function (note) {
+								var notice = document.createElement('div');
+								notice.className = 'lsc-test-notice';
+								notice.textContent = String(note);
+								testResult.appendChild(notice);
+							});
+						}
 
 						if (result.ok && typeof json.answer === 'string') {
 							if (testStatus) {
