@@ -33,9 +33,23 @@ REST endpoints:
 == Installation ==
 
 1. Upload the ZIP under Plugins > Add New > Upload Plugin (or copy the plugin folder to /wp-content/plugins/).
+   Ready-made release ZIP (folder live-scraper-chatbot): https://github.com/robsiefken/scout/releases/latest/download/scout.zip
    A ZIP downloaded from GitHub (Code > Download ZIP) works too. On a new site it installs with the folder name scout-main.
 2. Activate the plugin.
 3. Go to Settings > Scout and add your URLs.
+
+== Free Firecrawl API key ==
+
+Firecrawl works without a key. A free Firecrawl API key gives a higher limit. The key is used only when you pick Firecrawl as the scraping service. Rotation mode (the default) does not use the key.
+
+1. Go to https://www.firecrawl.dev/ and make a free account (or log in).
+2. Open https://www.firecrawl.dev/app/api-keys and create a new API key.
+3. Copy the key. It starts with fc-.
+4. In WordPress go to Settings > Scout.
+5. Set Scraping service to "Firecrawl (no key needed)".
+6. Paste the key in the "API key (optional)" field.
+7. Click "Save Settings".
+8. Optional: use the test box at the bottom of the page to check the key.
 
 == Updates ==
 

@@ -21,10 +21,28 @@ Five free services work without a key: Firecrawl, Geonode, You.com, Jina AI Read
 
 The plugin files are at the top of this repository.
 
-- New site: download the ZIP from GitHub (Code > Download ZIP) and upload it under Plugins > Add New > Upload Plugin. WordPress installs it in the folder `scout-main`. Or use the ready-made `scout.zip` from the latest release, which installs in the folder `live-scraper-chatbot`.
+- New site: upload the release ZIP under Plugins > Add New > Upload Plugin. It installs in the folder `live-scraper-chatbot`. Or download the ZIP from GitHub (Code > Download ZIP); it installs in the folder `scout-main`.
 - Existing site: upload either ZIP under Plugins > Add New > Upload Plugin and click "Replace current with uploaded".
 
 Then activate Scout and add your page URLs under Settings > Scout.
+
+## Download
+
+- Release ZIP (folder `live-scraper-chatbot`, ready to upload): [scout.zip](https://github.com/robsiefken/scout/releases/latest/download/scout.zip)
+- All releases: https://github.com/robsiefken/scout/releases
+
+## Free Firecrawl API key
+
+Firecrawl works without a key. A free Firecrawl API key gives a higher limit. The key is used only when you pick Firecrawl as the scraping service. Rotation mode (the default) does not use the key.
+
+1. Go to https://www.firecrawl.dev/ and make a free account (or log in).
+2. Open https://www.firecrawl.dev/app/api-keys and create a new API key.
+3. Copy the key. It starts with `fc-`.
+4. In WordPress go to Settings > Scout.
+5. Set Scraping service to "Firecrawl (no key needed)".
+6. Paste the key in the "API key (optional)" field.
+7. Click "Save Settings".
+8. Optional: use the test box at the bottom of the page to check the key.
 
 ## Updates
 
