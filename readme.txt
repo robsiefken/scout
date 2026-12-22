@@ -4,7 +4,7 @@ Tags: chatbot, mcp, scraper, chat
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.7
+Stable tag: 1.2.8
 License: GPL-2.0-or-later
 
 A chatbot that reads the pages you choose in real time through a free web-scraping MCP server and answers visitor questions from them.
@@ -39,6 +39,9 @@ REST endpoints:
 After the first install, WordPress checks the GitHub repository (https://github.com/robsiefken/scout) for a higher Stable tag in this readme.txt on the main branch. When there is one, the update shows on the Plugins and Updates pages, and the normal Update Now button installs it.
 
 == Changelog ==
+
+= 1.2.8 =
+* Test release: confirms the automatic update from GitHub.
 
 = 1.2.7 =
 * Fix: the update entry is now an object, so WordPress shows the new version and installs the update.
