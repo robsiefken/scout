@@ -48,29 +48,23 @@ class LSC_Scraper {
 		);
 
 		$mcp = LSC_Settings::effective_mcp( $settings );
-		if ( '' === $mcp['endpoint'] || '' === $mcp['tool'] ) {
+		if ( empty( $mcp['rotate'] ) && ( '' === $mcp['endpoint'] || '' === $mcp['tool'] ) ) {
 			$result['errors'][] = 'The scraping MCP server is not set up.';
 			return $result;
 		}
 
-		$client = new LSC_MCP_Client( $mcp['endpoint'], $mcp['headers'] );
-		$init   = $client->initialize( 20 );
-		if ( empty( $init['ok'] ) ) {
-			$result['errors'][] = 'MCP connection failed: ' . $init['error'];
-		}
-
 		$rows      = array_values( $rows );
-		$args_list = array();
+		$urls      = array();
 		$seen      = array();
 		foreach ( $rows as $row ) {
-			$args_list[] = self::build_args( $mcp['args'], $row['url'] );
-			$key         = self::url_key( $row['url'] );
+			$urls[] = (string) $row['url'];
+			$key    = self::url_key( $row['url'] );
 			if ( '' !== $key ) {
 				$seen[ $key ] = true;
 			}
 		}
 
-		$responses = $client->call_tool_many( $mcp['tool'], $args_list, 30 );
+		$responses = self::fetch_urls( $urls, $settings, 30, $result['errors'] );
 		$link_rows = array();
 
 		foreach ( $rows as $i => $row ) {
@@ -134,11 +128,7 @@ class LSC_Scraper {
 
 		// Read the linked pages (one level deep).
 		if ( ! empty( $link_rows ) ) {
-			$link_args = array();
-			foreach ( $link_rows as $link_row ) {
-				$link_args[] = self::build_args( $mcp['args'], $link_row['url'] );
-			}
-			$link_responses = $client->call_tool_many( $mcp['tool'], $link_args, 30 );
+			$link_responses = self::fetch_urls( wp_list_pluck( $link_rows, 'url' ), $settings, 30, $result['errors'] );
 
 			foreach ( $link_rows as $i => $link_row ) {
 				$url   = $link_row['url'];
@@ -180,6 +170,126 @@ class LSC_Scraper {
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Read the given URLs live, one response per URL in the same order.
+	 *
+	 * With the "rotate" preset each URL goes to the next free service (Firecrawl,
+	 * Geonode, You.com, Jina AI, Exa). The starting service moves on with every
+	 * question, so the services take turns and their free limits add up. A URL
+	 * that fails on one service is tried again on the next service.
+	 *
+	 * @param string[] $urls     Page URLs in order.
+	 * @param array    $settings Plugin settings.
+	 * @param int      $timeout  Seconds per call.
+	 * @param array    $errors   Error messages (changed in place).
+	 * @return array[] Responses in the same order: {ok, error, text}
+	 */
+	private static function fetch_urls( $urls, $settings, $timeout, &$errors ) {
+		$urls    = array_values( $urls );
+		$none    = array( 'ok' => false, 'error' => 'No reply.', 'text' => '' );
+		$results = array_fill( 0, count( $urls ), $none );
+		if ( empty( $urls ) ) {
+			return $results;
+		}
+
+		$mcp = LSC_Settings::effective_mcp( $settings );
+
+		// One service for all URLs.
+		if ( empty( $mcp['rotate'] ) ) {
+			$client = new LSC_MCP_Client( $mcp['endpoint'], $mcp['headers'] );
+			$init   = $client->initialize( 20 );
+			if ( empty( $init['ok'] ) ) {
+				$errors[] = 'MCP connection failed: ' . $init['error'];
+			}
+			$args_list = array();
+			foreach ( $urls as $url ) {
+				$args_list[] = self::build_args( $mcp['args'], $url );
+			}
+			$out = $client->call_tool_many( $mcp['tool'], $args_list, $timeout );
+			foreach ( $urls as $i => $url ) {
+				if ( isset( $out[ $i ] ) ) {
+					$results[ $i ] = $out[ $i ];
+				}
+			}
+			return $results;
+		}
+
+		// Rotation: the free services take turns.
+		$services = LSC_Settings::rotation_services();
+		$count    = count( $services );
+		if ( $count < 1 ) {
+			$errors[] = 'The scraping MCP server is not set up.';
+			return $results;
+		}
+		$start = ( (int) get_option( 'lsc_rotate_pos', 0 ) ) % $count;
+		update_option( 'lsc_rotate_pos', ( $start + count( $urls ) ) % $count, false );
+
+		$clients  = array();
+		$ready    = array();
+		$assigned = array();
+		foreach ( $urls as $i => $url ) {
+			$assigned[ $i ] = ( $start + $i ) % $count;
+		}
+
+		// Round 1: first choice for each URL. Round 2: one more try on the next service.
+		for ( $round = 0; $round < 2; $round++ ) {
+			$groups = array();
+			foreach ( $assigned as $i => $svc ) {
+				if ( null !== $svc ) {
+					$groups[ $svc ][] = $i;
+				}
+			}
+
+			foreach ( $groups as $svc => $indexes ) {
+				$s = $services[ $svc ];
+				if ( ! isset( $clients[ $svc ] ) ) {
+					$clients[ $svc ] = new LSC_MCP_Client( $s['endpoint'], $s['headers'] );
+					$init            = $clients[ $svc ]->initialize( 20 );
+					$ready[ $svc ]   = ! empty( $init['ok'] );
+					if ( ! $ready[ $svc ] ) {
+						$errors[] = 'MCP connection failed (' . $s['key'] . '): ' . $init['error'];
+					}
+				}
+				if ( empty( $ready[ $svc ] ) ) {
+					continue;
+				}
+				$args_list = array();
+				foreach ( $indexes as $i ) {
+					$args_list[] = self::build_args( $s['args'], $urls[ $i ] );
+				}
+				$out = $clients[ $svc ]->call_tool_many( $s['tool'], $args_list, $timeout );
+				foreach ( $indexes as $k => $i ) {
+					if ( isset( $out[ $k ] ) ) {
+						$results[ $i ] = $out[ $k ];
+					}
+				}
+			}
+
+			if ( $round > 0 ) {
+				break;
+			}
+
+			// URLs that failed get one more try on the next service.
+			$retry = false;
+			foreach ( $assigned as $i => $svc ) {
+				if ( null === $svc ) {
+					continue;
+				}
+				if ( empty( $results[ $i ]['ok'] ) ) {
+					$assigned[ $i ] = ( $svc + 1 ) % $count;
+					$retry          = true;
+				} else {
+					$assigned[ $i ] = null;
+				}
+			}
+			if ( ! $retry ) {
+				break;
+			}
+		}
+
+		return $results;
 	}
 
 	/**
@@ -357,10 +467,11 @@ class LSC_Scraper {
 		$decoded = json_decode( trim( $raw ), true );
 
 		if ( is_array( $decoded ) ) {
-			$title = self::pick_string( $decoded, array( array( 'metadata', 'title' ), array( 'meta', 'title' ), array( 'data', 'metadata', 'title' ), array( 'data', 'title' ), array( 'title' ) ) );
+			$title = self::pick_string( $decoded, array( array( 'output', 'title' ), array( 'output', 'contents', 'metadata', 'title' ), array( 'metadata', 'title' ), array( 'meta', 'title' ), array( 'data', 'metadata', 'title' ), array( 'data', 'title' ), array( 'title' ) ) );
 			$text  = self::pick_string(
 				$decoded,
 				array(
+					array( 'output', 'contents', 'full_page', 'markdown' ),
 					array( 'markdown' ),
 					array( 'data', 'markdown' ),
 					array( 'content' ),
@@ -371,6 +482,26 @@ class LSC_Scraper {
 					array( 'data', 'html' ),
 				)
 			);
+		}
+
+		// Jina AI Reader text: "url: ...\ntitle: ...\nlinks:\n  - anchorText: ...\ncontent: >-\n  ...".
+		if ( '' === trim( $text ) && preg_match( '/^\s*url:\s*\S+[^\n]*\n\s*title:\s*(.*?)\s*\n/', $raw, $jm ) ) {
+			$title = trim( $jm[1], " \t\"'" );
+			$body  = '';
+			if ( preg_match( '/\ncontent:\s*(?:>-?|\|-?)?\s*\n(.*)\z/s', $raw, $cm ) ) {
+				$body = (string) preg_replace( '/^  /m', '', $cm[1] );
+			}
+			// The same-site links come as a separate list; add them as markdown links.
+			if ( preg_match_all( '/^\s*-\s*anchorText:\s*(.+?)\s*\n\s+url:\s*(\S+)\s*$/m', $raw, $lm, PREG_SET_ORDER ) ) {
+				$md = array();
+				foreach ( $lm as $link ) {
+					$md[] = '[' . trim( $link[1] ) . '](' . trim( $link[2] ) . ')';
+				}
+				$body .= "\n\n" . implode( "\n", $md );
+			}
+			if ( '' !== trim( $body ) ) {
+				$text = $body;
+			}
 		}
 
 		if ( '' === trim( $text ) ) {
