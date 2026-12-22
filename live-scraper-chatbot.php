@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Scout
  * Description:       A chatbot that reads the pages you choose in real time through a web-scraping MCP server, then answers visitor questions from them.
- * Version:           1.2.4
+ * Version:           1.2.5
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Swedish Institute
@@ -12,7 +12,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'LSC_VERSION', '1.2.4' );
+define( 'LSC_VERSION', '1.2.5' );
 define( 'LSC_FILE', __FILE__ );
 define( 'LSC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'LSC_URL', plugin_dir_url( __FILE__ ) );
@@ -24,6 +24,7 @@ require_once LSC_DIR . 'includes/class-lsc-answer.php';
 require_once LSC_DIR . 'includes/class-lsc-feedback.php';
 require_once LSC_DIR . 'includes/class-lsc-rest.php';
 require_once LSC_DIR . 'includes/class-lsc-frontend.php';
+require_once LSC_DIR . 'includes/class-lsc-updates.php';
 
 /**
  * Start the plugin classes.
@@ -34,6 +35,7 @@ function lsc_init() {
 	LSC_Feedback::hooks();
 	LSC_Rest::instance()->hooks();
 	LSC_Frontend::instance()->hooks();
+	LSC_Updates::hooks();
 }
 add_action( 'plugins_loaded', 'lsc_init' );
 
