@@ -31,6 +31,8 @@ Then activate Scout and add your page URLs under Settings > Scout.
 - Release ZIP (folder `live-scraper-chatbot`, ready to upload): [scout.zip](https://github.com/robsiefken/scout/releases/latest/download/scout.zip)
 - All releases: https://github.com/robsiefken/scout/releases
 
+The release tag and title match the plugin version. For example, Scout 1.2.13 is the release with tag `v1.2.13` and title "Scout 1.2.13".
+
 ## Free Firecrawl API key
 
 Firecrawl works without a key. A free Firecrawl API key gives a higher limit. The key is used only when you pick Firecrawl as the scraping service. Rotation mode (the default) does not use the key.
@@ -48,7 +50,7 @@ Firecrawl works without a key. A free Firecrawl API key gives a higher limit. Th
 
 The plugin checks `readme.txt` on the `main` branch for a higher `Stable tag`. When there is one, WordPress shows the update on the Plugins and Updates pages. The Update Now button downloads the repository ZIP and replaces the plugin folder in place. Updates and ZIP uploads keep the folder the plugin is installed in (`live-scraper-chatbot` or `scout-main`), so no second copy is added.
 
-To release an update: change `Version` in `live-scraper-chatbot.php`, `LSC_VERSION` and `Stable tag` in `readme.txt`, then commit to `main`. The update is offered on the next WordPress update check, or right away when you click "Check again" on Dashboard > Updates. The `Release ZIP` workflow attaches a fresh `scout.zip` to the latest release on each push to `main`.
+To release an update: change `Version` in `live-scraper-chatbot.php`, `LSC_VERSION` and `Stable tag` in `readme.txt`, then commit to `main`. The update is offered on the next WordPress update check, or right away when you click "Check again" on Dashboard > Updates. On each push to `main`, the `Release ZIP` workflow builds `scout.zip` and creates or updates the release for the version in `readme.txt`: tag `v<version>` and title `Scout <version>`.
 
 ## REST endpoints
 
@@ -62,7 +64,7 @@ To release an update: change `Version` in `live-scraper-chatbot.php`, `LSC_VERSI
 - `assets/`: widget JS/CSS and admin JS/CSS.
 - `uninstall.php`: removes options, the feedback table and cached pages on delete.
 - `readme.txt`: WordPress plugin readme.
-- `.github/workflows/release-zip.yml`: builds `scout.zip` and attaches it to the latest release.
+- `.github/workflows/release-zip.yml`: builds `scout.zip` and publishes it on the release for the plugin version (tag `v<version>`, title `Scout <version>`).
 
 ## License
 

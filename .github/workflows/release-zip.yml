@@ -1,11 +1,10 @@
 name: Release ZIP
 
-# Builds scout.zip (the live-scraper-chatbot folder) and attaches it to the
-# release, so it can be downloaded ready to upload in wp-admin.
+# Builds scout.zip (the live-scraper-chatbot folder) and publishes it on the
+# release for the current plugin version. The release tag and title match the
+# version in readme.txt (Stable tag). Example: tag v1.2.13, title "Scout 1.2.13".
 on:
   workflow_dispatch:
-  release:
-    types: [published]
   push:
     branches: [main]
 
@@ -13,10 +12,20 @@ permissions:
   contents: write
 
 jobs:
-  attach:
+  release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Read the plugin version
+        id: ver
+        run: |
+          VERSION=$(grep -m1 '^Stable tag:' readme.txt | sed 's/^Stable tag:[[:space:]]*//' | tr -d '\r[:space:]')
+          if [ -z "$VERSION" ]; then
+            echo "No Stable tag in readme.txt." >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Build scout.zip
         run: |
@@ -25,17 +34,18 @@ jobs:
           zip -rq scout.zip live-scraper-chatbot
           unzip -l scout.zip
 
-      - name: Attach scout.zip to the release
+      - name: Publish the release for this version
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          TAG="$RELEASE_TAG"
-          if [ -z "$TAG" ]; then
-            TAG=$(gh release view --json tagName -q .tagName)
+          TAG="v$VERSION"
+          TITLE="Scout $VERSION"
+          CHANGES=$(awk -v head="= $VERSION =" '$0==head{p=1;next} p&&/^= /{exit} p{print}' readme.txt)
+          BODY=$(printf 'Download `scout.zip` (folder `live-scraper-chatbot`, ready to upload in wp-admin under Plugins > Add New > Upload Plugin).\n\nThe ZIP contains the live-scraper-chatbot folder with Scout %s.\n\n- Install on a new site: upload scout.zip and activate Scout.\n- Update a site that already has Scout: upload scout.zip and click "Replace current with uploaded".\n\nChanges in %s:\n\n%s\n' "$VERSION" "$VERSION" "$CHANGES")
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TITLE" --notes "$BODY"
+            gh release upload "$TAG" scout.zip --clobber
+          else
+            gh release create "$TAG" scout.zip --title "$TITLE" --target "$GITHUB_SHA" --notes "$BODY" --latest
           fi
-          if [ -z "$TAG" ]; then
-            echo "No release yet. Nothing to attach."
-            exit 0
-          fi
-          gh release upload "$TAG" scout.zip --clobber

@@ -34,6 +34,7 @@ REST endpoints:
 
 1. Upload the ZIP under Plugins > Add New > Upload Plugin (or copy the plugin folder to /wp-content/plugins/).
    Ready-made release ZIP (folder live-scraper-chatbot): https://github.com/robsiefken/scout/releases/latest/download/scout.zip
+   The release tag and title match the plugin version. For example, Scout 1.2.13 is the release with tag v1.2.13 and title "Scout 1.2.13".
    A ZIP downloaded from GitHub (Code > Download ZIP) works too. On a new site it installs with the folder name scout-main.
 2. Activate the plugin.
 3. Go to Settings > Scout and add your URLs.
@@ -54,6 +55,8 @@ Firecrawl works without a key. A free Firecrawl API key gives a higher limit. Th
 == Updates ==
 
 After the first install, WordPress checks the GitHub repository (https://github.com/robsiefken/scout) for a higher Stable tag in this readme.txt on the main branch. When there is one, the update shows on the Plugins and Updates pages, and the normal Update Now button installs it. The plugin files are at the top of the repository. A ZIP downloaded from GitHub (Code > Download ZIP) also installs as an update of the existing plugin. Updates and ZIP uploads keep the folder the plugin is installed in, so no second copy is added.
+
+Each push to main also builds scout.zip and puts it on the release for the version in this readme.txt: tag v<version> and title "Scout <version>".
 
 == Changelog ==
 
