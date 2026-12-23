@@ -422,7 +422,7 @@ class LSC_Settings {
 
 				<h2 class="title">1. Pages the chatbot can search</h2>
 				<p class="description">Add, remove, edit or turn off pages. Only enabled pages are read. The chatbot also reads links on the same site that it finds on an enabled page. It picks the links whose link text matches the question best: up to 3 linked pages from each enabled page, and up to 6 linked pages in total for one question. The chatbot reads up to <strong><?php echo (int) $s['max_urls']; ?></strong> enabled pages for each question (change this below).</p>
-				<p class="description"><strong>Keywords (optional):</strong> add words or short phrases for a page, separated by commas (for example: teams, meeting, class). If the question contains a keyword from one or more pages, the chatbot reads only those pages. If the question contains no keyword, it reads all enabled pages. A page without keywords is not read when another page has a matching keyword.</p>
+				<p class="description"><strong>Keywords (optional):</strong> add words or short phrases for a page, separated by commas (for example: teams, meeting, class). Pages without keywords are always read. If the question contains a keyword from one or more pages, the chatbot reads those pages too. If the question contains no keyword, it reads all enabled pages.</p>
 				<table class="widefat striped lsc-url-table" id="lsc-url-table">
 					<thead>
 						<tr>
