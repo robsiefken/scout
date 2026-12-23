@@ -48,15 +48,17 @@ class LSC_Settings {
 	 */
 	public static function defaults() {
 		return array(
-			'urls'          => array(),
-			'mcp_preset'    => 'rotate',
-			'mcp_api_key'   => '',
-			'max_urls'      => 8,
-			'exa_search'    => 0,
-			'exa_api_key'   => '',
-			'show_widget'   => 1,
-			'widget_title'  => 'Ask Scout for help',
-			'widget_intro'  => 'How may I assist you today?',
+			'urls'           => array(),
+			'mcp_preset'     => 'rotate',
+			'mcp_api_key'    => '',
+			'max_urls'       => 8,
+			'exa_search'     => 0,
+			'exa_api_key'    => '',
+			'google_search'  => 0,
+			'serper_api_key' => '',
+			'show_widget'    => 1,
+			'widget_title'   => 'Ask Scout for help',
+			'widget_intro'   => 'How may I assist you today?',
 		);
 	}
 
@@ -386,6 +388,10 @@ class LSC_Settings {
 		$out['exa_search']  = ! empty( $input['exa_search'] ) ? 1 : 0;
 		$out['exa_api_key'] = isset( $input['exa_api_key'] ) ? trim( sanitize_text_field( (string) $input['exa_api_key'] ) ) : '';
 
+		// Google search fallback (through Serper).
+		$out['google_search']  = ! empty( $input['google_search'] ) ? 1 : 0;
+		$out['serper_api_key'] = isset( $input['serper_api_key'] ) ? trim( sanitize_text_field( (string) $input['serper_api_key'] ) ) : '';
+
 		// Widget.
 		$out['show_widget']  = ! empty( $input['show_widget'] ) ? 1 : 0;
 		$title               = isset( $input['widget_title'] ) ? sanitize_text_field( (string) $input['widget_title'] ) : '';
@@ -532,6 +538,23 @@ class LSC_Settings {
 						<td>
 							<input type="password" class="regular-text" id="lsc-exa-key" name="lsc_settings[exa_api_key]" value="<?php echo esc_attr( $s['exa_api_key'] ); ?>" autocomplete="new-password" spellcheck="false">
 							<p class="description">Used only for Exa search. Get a key at https://dashboard.exa.ai/api-keys.</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">Google search fallback</th>
+						<td>
+							<label for="lsc-google-search">
+								<input type="checkbox" id="lsc-google-search" name="lsc_settings[google_search]" value="1" <?php checked( ! empty( $s['google_search'] ) ); ?>>
+								Search Google when the pages have no answer
+							</label>
+							<p class="description">When on, and no passage on the pages matches the question, Scout runs a Google search for the question and reads the top 3 results live. The answer then says it comes from the web. Google's own search API is closed to new customers, so Scout uses Serper, which returns Google results. Needs a Serper API key.</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="lsc-serper-key">Serper API key</label></th>
+						<td>
+							<input type="password" class="regular-text" id="lsc-serper-key" name="lsc_settings[serper_api_key]" value="<?php echo esc_attr( $s['serper_api_key'] ); ?>" autocomplete="new-password" spellcheck="false">
+							<p class="description">Used only for the Google search fallback. Get a free key (2,500 searches, no card) at https://serper.dev.</p>
 						</td>
 					</tr>
 				</table>
