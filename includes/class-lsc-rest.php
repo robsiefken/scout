@@ -148,23 +148,35 @@ class LSC_Rest {
 		$is_admin    = current_user_can( 'manage_options' );
 		$admin_notes = $is_admin ? self::test_notices( $settings, $scrape['errors'] ) : array();
 
-		if ( empty( $scrape['pages'] ) ) {
-			$detail  = ! empty( $scrape['errors'] ) ? ' (' . implode( '; ', array_slice( $scrape['errors'], 0, 3 ) ) . ')' : '';
-			$message = 'I could not read the pages right now. Please try again in a moment.' . $detail;
-			if ( ! empty( $admin_notes ) ) {
-				$message .= ' ' . implode( ' ', $admin_notes );
-			}
-			return new WP_Error( 'lsc_read_failed', $message, array( 'status' => 502 ) );
+		$google = LSC_Search::google_enabled( $settings );
+
+		if ( empty( $scrape['pages'] ) && ! $google ) {
+			return new WP_Error( 'lsc_read_failed', self::read_failed_message( $scrape['errors'], $admin_notes ), array( 'status' => 502 ) );
 		}
 
-		$answer = LSC_Answer::build( $question, $scrape['pages'] );
+		$answer = empty( $scrape['pages'] ) ? array( 'answer' => '', 'sources' => array() ) : LSC_Answer::build( $question, $scrape['pages'] );
+		$pages  = $scrape['pages'];
+
+		// No answer on the pages: search Google and read the top results live.
+		if ( $google && empty( $answer['sources'] ) ) {
+			$web = self::google_answer( $question, $settings );
+			if ( null !== $web ) {
+				$answer = $web['answer'];
+				$pages  = array_merge( $pages, $web['pages'] );
+			}
+		}
+
+		// No site page could be read, and the web search gave no answer either.
+		if ( empty( $scrape['pages'] ) && empty( $answer['sources'] ) ) {
+			return new WP_Error( 'lsc_read_failed', self::read_failed_message( $scrape['errors'], $admin_notes ), array( 'status' => 502 ) );
+		}
 
 		$data = array(
 			'answer'     => $answer['answer'],
 			'sources'    => $answer['sources'],
 			'vote_token' => LSC_Feedback::make_token( $question, $answer['answer'], $answer['sources'] ),
-			'pages_read' => count( $scrape['pages'] ),
-			'live'       => ! in_array( true, array_column( $scrape['pages'], 'cached' ), true ),
+			'pages_read' => count( $pages ),
+			'live'       => ! in_array( true, array_column( $pages, 'cached' ), true ),
 			'elapsed'    => number_format( microtime( true ) - $start, 2, '.', '' ),
 		);
 		if ( $is_admin ) {
@@ -172,6 +184,48 @@ class LSC_Rest {
 		}
 
 		return rest_ensure_response( $data );
+	}
+
+	/**
+	 * Answer from a Google search, used when the site pages have no answer.
+	 *
+	 * @param string $question Visitor question.
+	 * @param array  $settings Plugin settings.
+	 * @return array|null {answer, pages}, or null when the web gives no answer.
+	 */
+	private static function google_answer( $question, $settings ) {
+		$rows = LSC_Search::google_rows( $question, $settings );
+		if ( empty( $rows ) ) {
+			return null;
+		}
+		$scrape = LSC_Scraper::scrape( $rows, $settings, $question, false );
+		if ( empty( $scrape['pages'] ) ) {
+			return null;
+		}
+		$answer = LSC_Answer::build( $question, $scrape['pages'], true );
+		if ( empty( $answer['sources'] ) ) {
+			return null;
+		}
+		return array(
+			'answer' => $answer,
+			'pages'  => $scrape['pages'],
+		);
+	}
+
+	/**
+	 * Error text when no page could be read.
+	 *
+	 * @param string[] $errors      Live read errors from the scraper.
+	 * @param string[] $admin_notes Notes for a logged-in admin.
+	 * @return string
+	 */
+	private static function read_failed_message( $errors, $admin_notes ) {
+		$detail = ! empty( $errors ) ? ' (' . implode( '; ', array_slice( (array) $errors, 0, 3 ) ) . ')' : '';
+		$text   = 'I could not read the pages right now. Please try again in a moment.' . $detail;
+		if ( ! empty( $admin_notes ) ) {
+			$text .= ' ' . implode( ' ', (array) $admin_notes );
+		}
+		return $text;
 	}
 
 	/**
