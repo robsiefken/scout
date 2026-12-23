@@ -4,7 +4,7 @@ Tags: chatbot, mcp, scraper, chat
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.22
+Stable tag: 1.2.23
 License: GPL-2.0-or-later
 
 A chatbot that reads the pages you choose in real time through a free web-scraping MCP server and answers visitor questions from them.
@@ -17,6 +17,8 @@ Each page can also have keywords (words or short phrases, separated by commas). 
 
 Exa search (optional): with an Exa API key and the setting on, Scout first asks Exa for the top pages about the question on this site, reads those pages live, and answers from them. If Exa finds no pages or the search fails, Scout reads the enabled page list as before.
 
+Google search fallback (optional): with the setting on and a Serper API key, Scout runs a Google search for the question when no passage on the pages matches it. It reads the top 3 Google results live and answers from them. The answer then says that it comes from the web, with links to the web pages. Google's own search API is closed to new customers, so Scout uses Serper, which returns Google results.
+
 Six free services work without a key: Firecrawl, Geonode, You.com, Jina AI Reader, Exa and Keenable Fetch. By default the plugin rotates through them: each page read goes to the next service, and the starting service moves on with every question. This adds up the free limits of all six services. If a service fails or is at its limit, the page is tried on the next service. You can also pick one service only.
 
 Settings (Settings > Scout):
@@ -24,6 +26,7 @@ Settings (Settings > Scout):
 * Pages the chatbot can search: add, remove, edit or turn off URLs, and give each page optional keywords.
 * Web-scraping MCP server: rotate all free services (default), or pick one: Firecrawl, Geonode, You.com, Jina AI Reader or Exa. All of them work without a key. An optional free API key works with a single service and gives a higher limit. Rotation mode does not use the key.
 * Exa search (optional): on/off and an Exa API key. When on, Scout finds the top pages for each question with Exa search first and reads them.
+* Google search fallback (optional): on/off and a Serper API key. When on, Scout searches Google when the pages have no answer, reads the top 3 results live and answers from them.
 * Chat widget: title and button label, welcome message, and on/off for the floating button.
 * Test the chatbot: ask a test question from the settings page.
 
@@ -64,6 +67,9 @@ After the first install, WordPress checks the GitHub repository (https://github.
 Each push to main also builds scout.zip and puts it on the release for the version in this readme.txt: tag v<version> and title "Scout <version>".
 
 == Changelog ==
+
+= 1.2.23 =
+* New: Google search fallback (optional). Turn on "Search Google when the pages have no answer" and add a Serper API key under Settings > Scout. When no passage on the pages matches the question, Scout runs a Google search for the question, reads the top 3 results live and answers from them. The answer says that it comes from the web. Serper returns Google results; Google's own Custom Search JSON API is closed to new customers.
 
 = 1.2.22 =
 * Keywords: pages without keywords are now read also when another page has a keyword that matches the question.
