@@ -117,23 +117,33 @@ class LSC_Rest {
 				$rows[] = $row;
 			}
 		}
-		if ( empty( $rows ) ) {
-			return new WP_Error( 'lsc_no_pages', 'No pages are set up yet. An admin must add pages under Settings > Scout.', array( 'status' => 400 ) );
-		}
 		// Keyword rule: if the question has a keyword of a page, use only pages
 		// with a matching keyword. No match: use all enabled pages. This runs
 		// before the max-pages cut, so a matching page is never cut off.
 		$rows = array_values( LSC_Scraper::select_rows( $rows, $question ) );
 		$rows = array_slice( $rows, 0, max( 1, min( 20, (int) $settings['max_urls'] ) ) );
 
+		// Exa search (optional): find the top pages for the question on this
+		// site and read those. The page list above is the fallback.
+		$search_rows = LSC_Search::exa_rows( $question, $settings );
+		if ( empty( $rows ) && empty( $search_rows ) ) {
+			return new WP_Error( 'lsc_no_pages', 'No pages are set up yet. An admin must add pages under Settings > Scout.', array( 'status' => 400 ) );
+		}
+
 		// Give the scraping calls time on slower hosts.
 		if ( function_exists( 'set_time_limit' ) ) {
 			@set_time_limit( 120 );
 		}
 
-
 		$start  = microtime( true );
-		$scrape = LSC_Scraper::scrape( $rows, $settings, $question );
+		$scrape = empty( $search_rows ) ? array(
+			'pages'  => array(),
+			'errors' => array(),
+		) : LSC_Scraper::scrape( $search_rows, $settings, $question );
+		if ( empty( $scrape['pages'] ) && ! empty( $rows ) ) {
+			// No search result could be read: use the enabled page list instead.
+			$scrape = LSC_Scraper::scrape( $rows, $settings, $question );
+		}
 
 		// Extra notes for a logged-in admin (the Test the chatbot box).
 		$is_admin    = current_user_can( 'manage_options' );
