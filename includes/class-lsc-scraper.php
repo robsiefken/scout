@@ -12,7 +12,8 @@ defined( 'ABSPATH' ) || exit;
  * is used as a fallback.
  *
  * The plugin also reads links on the same site that are found on each enabled
- * page (one level deep), so answers can use the linked pages too.
+ * page (one level deep), so answers can use the linked pages too. It picks the
+ * links whose link text matches the question best.
  */
 class LSC_Scraper {
 
@@ -32,20 +33,112 @@ class LSC_Scraper {
 	const MAX_LINKS_TOTAL = 6;
 
 	/**
+	 * Split the keyword list of one URL row into clean keywords.
+	 *
+	 * Keywords are separated by commas. Each keyword is made lower case and
+	 * has its accents removed, so matching does not depend on capital letters.
+	 *
+	 * @param array|string $row URL row, or the raw keyword text.
+	 * @return string[] Clean keywords, in the order given.
+	 */
+	public static function row_keywords( $row ) {
+		$raw = is_array( $row ) ? ( isset( $row['keywords'] ) ? (string) $row['keywords'] : '' ) : (string) $row;
+		$out = array();
+		foreach ( (array) preg_split( '/[,;\r\n]+/', $raw ) as $part ) {
+			$kw = self::normalize_text( $part );
+			if ( '' !== $kw && ! in_array( $kw, $out, true ) ) {
+				$out[] = $kw;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Lower case text without accents. Only letters and digits are kept, and
+	 * runs of other characters become one space, so "e-mail" and "e mail" match.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	private static function normalize_text( $text ) {
+		$text = function_exists( 'remove_accents' ) ? remove_accents( (string) $text ) : (string) $text;
+		$text = strtolower( (string) $text );
+		$text = preg_replace( '/[^a-z0-9]+/', ' ', $text );
+		return trim( (string) $text );
+	}
+
+	/**
+	 * True when the question contains the keyword as a whole word, or as a
+	 * plural with a trailing "s" or "es". "team" matches "teams"; "pay"
+	 * does not match "paylocity".
+	 *
+	 * @param string $question_key Normalized question text.
+	 * @param string $keyword      Normalized keyword.
+	 * @return bool
+	 */
+	private static function question_has_keyword( $question_key, $keyword ) {
+		if ( '' === $keyword || '' === $question_key ) {
+			return false;
+		}
+		$pattern = '/(?<![a-z0-9])' . preg_quote( $keyword, '/' ) . '(?:s|es)?(?![a-z0-9])/';
+		return 1 === preg_match( $pattern, $question_key );
+	}
+
+	/**
+	 * Pick the URL rows to read for a question by the keywords of each row.
+	 *
+	 * When a keyword of one or more rows is in the question, only those rows
+	 * are used. Rows without keywords are then left out too. When no keyword
+	 * is in the question, all rows are used.
+	 *
+	 * @param array  $rows     URL rows: {url, label, keywords}.
+	 * @param string $question Visitor question.
+	 * @return array Rows to read, in the same order. Keys are kept.
+	 */
+	public static function select_rows( $rows, $question ) {
+		$rows = is_array( $rows ) ? $rows : array();
+		$q    = self::normalize_text( (string) $question );
+		if ( '' === $q || empty( $rows ) ) {
+			return $rows;
+		}
+		$matched = array();
+		foreach ( $rows as $i => $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			foreach ( self::row_keywords( $row ) as $kw ) {
+				if ( self::question_has_keyword( $q, $kw ) ) {
+					$matched[ $i ] = $row;
+					break;
+				}
+			}
+		}
+		return empty( $matched ) ? $rows : $matched;
+	}
+
+	/**
 	 * Fetch all given URLs live and return clean page text.
 	 *
-	 * Linked pages on the same site as an enabled page are also read, one level
-	 * deep (links on a linked page are not followed).
+	 * Only the rows whose keywords match the question are read; when no
+	 * keyword matches, all rows are read (see select_rows()).
 	 *
-	 * @param array $rows     URL rows: {url, label}.
-	 * @param array $settings Plugin settings.
+	 * Linked pages on the same site as an enabled page are also read, one level
+	 * deep (links on a linked page are not followed). The links are picked by
+	 * matching their link text to the question.
+	 *
+	 * @param array  $rows     URL rows: {url, label, keywords}.
+	 * @param array  $settings Plugin settings.
+	 * @param string $question Visitor question. Page keywords and link text are matched against it.
 	 * @return array {pages: array[], errors: string[]}
 	 */
-	public static function scrape( $rows, $settings ) {
+	public static function scrape( $rows, $settings, $question = '' ) {
 		$result = array(
 			'pages'  => array(),
 			'errors' => array(),
 		);
+
+		// Keyword rule: if the question has a keyword of a page, read only those pages.
+		$rows = self::select_rows( $rows, $question );
 
 		$mcp = LSC_Settings::effective_mcp( $settings );
 		if ( empty( $mcp['rotate'] ) && ( '' === $mcp['endpoint'] || '' === $mcp['tool'] ) ) {
@@ -64,8 +157,8 @@ class LSC_Scraper {
 			}
 		}
 
-		$responses = self::fetch_urls( $urls, $settings, 30, $result['errors'] );
-		$link_rows = array();
+		$responses  = self::fetch_urls( $urls, $settings, 30, $result['errors'] );
+		$page_links = array();
 
 		foreach ( $rows as $i => $row ) {
 			$url   = (string) $row['url'];
@@ -95,23 +188,9 @@ class LSC_Scraper {
 					'cached' => false,
 				);
 
-				// Add the same-site links of this page to the linked page list.
-				$added = 0;
-				foreach ( $links as $link ) {
-					if ( $added >= self::MAX_LINKS_PER_PAGE || count( $link_rows ) >= self::MAX_LINKS_TOTAL ) {
-						break;
-					}
-					$key = self::url_key( $link['url'] );
-					if ( '' === $key || isset( $seen[ $key ] ) ) {
-						continue;
-					}
-					$seen[ $key ] = true;
-					$link_rows[]  = array(
-						'url'   => $link['url'],
-						'label' => $link['label'],
-					);
-					$added++;
-				}
+				// Keep this page's same-site links. They are picked for reading
+				// after all pages are read, by how well the link text matches the question.
+				$page_links[ $i ] = $links;
 				continue;
 			}
 
@@ -125,6 +204,9 @@ class LSC_Scraper {
 				$result['errors'][] = $url . ': ' . $err;
 			}
 		}
+
+		// Pick the linked pages whose link text matches the question best.
+		$link_rows = self::pick_links( $page_links, $question, $seen );
 
 		// Read the linked pages (one level deep).
 		if ( ! empty( $link_rows ) ) {
@@ -431,6 +513,85 @@ class LSC_Scraper {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Pick the same-site links to read for one question.
+	 *
+	 * Each link label is scored against the question words with the same
+	 * weights that the answer builder uses (LSC_Answer::coverage()). The best
+	 * matches come first. Up to MAX_LINKS_PER_PAGE links are taken from one
+	 * page, and up to MAX_LINKS_TOTAL links in all. Links that do not match
+	 * the question are not read. When the question has no words to match (for
+	 * example a direct scrape() call without a question), the first links in
+	 * page order are used.
+	 *
+	 * @param array  $page_links Per page: list of {url, label}, in page order.
+	 * @param string $question   Visitor question.
+	 * @param array  $seen       URL keys already read (enabled pages); changed in place.
+	 * @return array List of {url, label} to read.
+	 */
+	private static function pick_links( $page_links, $question, &$seen ) {
+		$terms      = LSC_Answer::terms( (string) $question );
+		$candidates = array();
+		$order      = 0;
+
+		foreach ( $page_links as $pi => $links ) {
+			foreach ( (array) $links as $link ) {
+				$candidates[] = array(
+					'page'  => $pi,
+					'url'   => $link['url'],
+					'label' => $link['label'],
+					'score' => $terms ? LSC_Answer::coverage( $link['label'], $terms ) : 0.0,
+					'order' => $order,
+				);
+				$order++;
+			}
+		}
+
+		// With question words: best match first, and links without a match are
+		// not read. Without question words: the first links in page order.
+		if ( $terms ) {
+			$candidates = array_values(
+				array_filter(
+					$candidates,
+					function ( $item ) {
+						return $item['score'] > 0;
+					}
+				)
+			);
+			// Ties keep page order (usort is not stable on PHP 7.4).
+			usort(
+				$candidates,
+				function ( $a, $b ) {
+					if ( $a['score'] === $b['score'] ) {
+						return $a['order'] - $b['order'];
+					}
+					return ( $a['score'] < $b['score'] ) ? 1 : -1;
+				}
+			);
+		}
+
+		$chosen   = array();
+		$per_page = array();
+		foreach ( $candidates as $item ) {
+			$count = isset( $per_page[ $item['page'] ] ) ? $per_page[ $item['page'] ] : 0;
+			if ( $count >= self::MAX_LINKS_PER_PAGE || count( $chosen ) >= self::MAX_LINKS_TOTAL ) {
+				continue;
+			}
+			$key = self::url_key( $item['url'] );
+			if ( '' === $key || isset( $seen[ $key ] ) ) {
+				continue;
+			}
+			$seen[ $key ]              = true;
+			$per_page[ $item['page'] ] = $count + 1;
+			$chosen[]                  = array(
+				'url'   => $item['url'],
+				'label' => $item['label'],
+			);
+		}
+
+		return $chosen;
 	}
 
 	/**
