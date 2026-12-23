@@ -34,9 +34,10 @@ class LSC_Answer {
 	 *
 	 * @param string $question Visitor question.
 	 * @param array  $pages    Pages: {url, label, title, text, cached}.
+	 * @param bool   $web      True when the pages come from a web search, not from this site.
 	 * @return array {answer, sources: array[]}
 	 */
-	public static function build( $question, $pages ) {
+	public static function build( $question, $pages, $web = false ) {
 		$terms = self::terms( $question );
 		$rank  = self::rank( $terms, $pages );
 
@@ -118,9 +119,11 @@ class LSC_Answer {
 			return self::not_found( $pages );
 		}
 
-		$answer = $steps_first
-			? 'Here are the steps from ' . $pages[ $top_pi ]['title'] . ":\n\n" . implode( "\n\n", $lines )
-			: "Here is what I found in the pages I read:\n\n" . implode( "\n\n", $lines );
+		$lead   = $web ? "I could not find this on the site pages, so I searched the web.\n\n" : '';
+		$intro  = $steps_first
+			? 'Here are the steps from ' . $pages[ $top_pi ]['title'] . ':'
+			: ( $web ? 'Here is what I found on the web:' : 'Here is what I found in the pages I read:' );
+		$answer = $lead . $intro . "\n\n" . implode( "\n\n", $lines );
 
 		return array(
 			'answer'  => $answer,
