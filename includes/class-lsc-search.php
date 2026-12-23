@@ -1,6 +1,7 @@
 <?php
 /**
- * Search step: finds the top pages for a question with Exa search.
+ * Search step: finds pages for a question with Exa search (on this site) or
+ * with a Google search (web fallback when the site pages have no answer).
  *
  * @package LiveScraperChatbot
  */
@@ -8,11 +9,12 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Finds pages about a question on this site through the Exa search API.
+ * Finds pages about a question with a search API: Exa (this site only) or
+ * Google through Serper (web fallback).
  *
  * The pages it finds are read with the normal scraper (LSC_Scraper::scrape()).
- * When the search is off, has no API key, or fails, it returns an empty array
- * and the enabled page list is used instead.
+ * When a search is off, has no API key, or fails, it returns an empty array
+ * and the caller uses the enabled page list instead.
  */
 class LSC_Search {
 
@@ -20,6 +22,21 @@ class LSC_Search {
 	 * Exa search endpoint.
 	 */
 	const EXA_URL = 'https://api.exa.ai/search';
+
+	/**
+	 * Serper search endpoint: Google results as JSON.
+	 */
+	const SERPER_URL = 'https://google.serper.dev/search';
+
+	/**
+	 * Web pages read for one question when the site pages have no answer.
+	 */
+	const WEB_RESULTS = 3;
+
+	/**
+	 * Seconds to wait for a search reply.
+	 */
+	const TIMEOUT = 15;
 
 	/**
 	 * Find rows for a question with Exa search.
@@ -39,8 +56,8 @@ class LSC_Search {
 			return array();
 		}
 
-		$limit = max( 1, min( 20, isset( $settings['max_urls'] ) ? (int) $settings['max_urls'] : 8 ) );
-		$body  = array(
+		$limit   = max( 1, min( 20, isset( $settings['max_urls'] ) ? (int) $settings['max_urls'] : 8 ) );
+		$body    = array(
 			'query'      => $question,
 			'type'       => 'auto',
 			'numResults' => $limit,
@@ -50,38 +67,110 @@ class LSC_Search {
 			$body['includeDomains'] = $domains;
 		}
 
+		$data = self::post_json( self::EXA_URL, array( 'x-api-key' => $key ), $body );
+		if ( empty( $data['results'] ) || ! is_array( $data['results'] ) ) {
+			return array();
+		}
+		return self::result_rows( $data['results'], 'url', $limit, $domains );
+	}
+
+	/**
+	 * True when the Google search fallback is on and has an API key.
+	 *
+	 * @param array $settings Plugin settings.
+	 * @return bool
+	 */
+	public static function google_enabled( $settings ) {
+		return ! empty( $settings['google_search'] ) && '' !== self::serper_key( $settings );
+	}
+
+	/**
+	 * Serper API key.
+	 *
+	 * @param array $settings Plugin settings.
+	 * @return string
+	 */
+	private static function serper_key( $settings ) {
+		return isset( $settings['serper_api_key'] ) ? trim( (string) $settings['serper_api_key'] ) : '';
+	}
+
+	/**
+	 * Find rows for a question with a Google search (through Serper).
+	 *
+	 * Serper returns Google results as JSON. Google's own Custom Search JSON
+	 * API is closed to new customers, so Scout uses Serper. The top results
+	 * are read live with the normal scraper.
+	 *
+	 * @param string $question Visitor question.
+	 * @param array  $settings Plugin settings.
+	 * @return array Rows to read: {url, label, keywords}. Empty when the search is off or fails.
+	 */
+	public static function google_rows( $question, $settings ) {
+		$question = trim( (string) $question );
+		if ( '' === $question || ! self::google_enabled( $settings ) ) {
+			return array();
+		}
+
+		$body = array(
+			'q'   => $question,
+			'num' => self::WEB_RESULTS,
+			'gl'  => 'us',
+			'hl'  => 'en',
+		);
+		$data = self::post_json( self::SERPER_URL, array( 'X-API-KEY' => self::serper_key( $settings ) ), $body );
+		if ( empty( $data['organic'] ) || ! is_array( $data['organic'] ) ) {
+			return array();
+		}
+		return self::result_rows( $data['organic'], 'link', self::WEB_RESULTS, array() );
+	}
+
+	/**
+	 * POST a JSON body to a search API and return the decoded reply.
+	 *
+	 * @param string $url     API endpoint.
+	 * @param array  $headers Extra request headers.
+	 * @param array  $body    Request body.
+	 * @return array|null Decoded reply, or null when the call fails.
+	 */
+	private static function post_json( $url, $headers, $body ) {
 		$res = wp_remote_post(
-			self::EXA_URL,
+			$url,
 			array(
-				'timeout'     => 15,
+				'timeout'     => self::TIMEOUT,
 				'redirection' => 0,
-				'headers'     => array(
-					'Content-Type' => 'application/json',
-					'x-api-key'    => $key,
-				),
+				'headers'     => array_merge( array( 'Content-Type' => 'application/json' ), $headers ),
 				'body'        => wp_json_encode( $body ),
 				'data_format' => 'body',
 				'user-agent'  => 'Scout/' . ( defined( 'LSC_VERSION' ) ? LSC_VERSION : '1.0.0' ),
 			)
 		);
-		if ( is_wp_error( $res ) ) {
-			return array();
-		}
-		if ( 200 !== (int) wp_remote_retrieve_response_code( $res ) ) {
-			return array();
+		if ( is_wp_error( $res ) || 200 !== (int) wp_remote_retrieve_response_code( $res ) ) {
+			return null;
 		}
 		$data = json_decode( (string) wp_remote_retrieve_body( $res ), true );
-		if ( ! is_array( $data ) || empty( $data['results'] ) || ! is_array( $data['results'] ) ) {
-			return array();
-		}
+		return is_array( $data ) ? $data : null;
+	}
 
+	/**
+	 * Turn search hits into rows to read.
+	 *
+	 * @param array    $hits    Search hits.
+	 * @param string   $url_key Hit field that holds the URL.
+	 * @param int      $limit   Most rows to return.
+	 * @param string[] $domains Only allow URLs on these domains, when not empty.
+	 * @return array Rows: {url, label, keywords}.
+	 */
+	private static function result_rows( $hits, $url_key, $limit, $domains ) {
 		$rows = array();
 		$seen = array();
-		foreach ( $data['results'] as $hit ) {
-			if ( ! is_array( $hit ) || empty( $hit['url'] ) || ! is_string( $hit['url'] ) ) {
+		foreach ( $hits as $hit ) {
+			if ( count( $rows ) >= $limit ) {
+				break;
+			}
+			if ( ! is_array( $hit ) || empty( $hit[ $url_key ] ) || ! is_string( $hit[ $url_key ] ) ) {
 				continue;
 			}
-			$url = esc_url_raw( trim( $hit['url'] ), array( 'http', 'https' ) );
+			$url = esc_url_raw( trim( $hit[ $url_key ] ), array( 'http', 'https' ) );
 			if ( '' === $url || isset( $seen[ $url ] ) ) {
 				continue;
 			}
@@ -90,10 +179,9 @@ class LSC_Search {
 			}
 			$seen[ $url ] = true;
 			$label        = isset( $hit['title'] ) && is_string( $hit['title'] ) ? trim( wp_strip_all_tags( $hit['title'] ) ) : '';
-			$label        = function_exists( 'mb_substr' ) ? mb_substr( $label, 0, 80 ) : substr( $label, 0, 80 );
 			$rows[]       = array(
 				'url'      => $url,
-				'label'    => $label,
+				'label'    => function_exists( 'mb_substr' ) ? mb_substr( $label, 0, 80 ) : substr( $label, 0, 80 ),
 				'keywords' => '',
 			);
 		}
