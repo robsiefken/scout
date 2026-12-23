@@ -1,6 +1,6 @@
 # Scout
 
-A WordPress chatbot that reads the pages you choose in real time through free web-scraping MCP servers, then answers visitor questions from them. Version 1.2.23.
+A WordPress chatbot that reads the pages you choose in real time through free web-scraping MCP servers, then answers visitor questions from them. Version 1.2.24.
 
 ## What it does
 
