@@ -67,7 +67,7 @@ class LSC_Scraper {
 	 */
 	private static function normalize_text( $text ) {
 		$text = function_exists( 'remove_accents' ) ? remove_accents( (string) $text ) : (string) $text;
-		$text = strtolower( (string) $text );
+		$text = strtolower( $text );
 		$text = preg_replace( '/[^a-z0-9]+/', ' ', $text );
 		return trim( (string) $text );
 	}
@@ -82,50 +82,52 @@ class LSC_Scraper {
 	 * @return bool
 	 */
 	private static function question_has_keyword( $question_key, $keyword ) {
-		if ( '' === $keyword || '' === $question_key ) {
-			return false;
-		}
-		$pattern = '/(?<![a-z0-9])' . preg_quote( $keyword, '/' ) . '(?:s|es)?(?![a-z0-9])/';
+		$pattern = '/(?<![a-z0-9])' . preg_quote( $keyword, '/' ) . '(?:e?s)?(?![a-z0-9])/';
 		return 1 === preg_match( $pattern, $question_key );
 	}
 
 	/**
 	 * Pick the URL rows to read for a question by the keywords of each row.
 	 *
-	 * When a keyword of one or more rows is in the question, only those rows
-	 * are used. Rows without keywords are then left out too. When no keyword
-	 * is in the question, all rows are used.
+	 * Rows without keywords are always used. When a keyword of one or more
+	 * other rows is in the question, those rows are used too. Rows with
+	 * keywords that do not match are left out. When no keyword is in the
+	 * question, all rows are used.
 	 *
 	 * @param array  $rows     URL rows: {url, label, keywords}.
 	 * @param string $question Visitor question.
 	 * @return array Rows to read, in the same order. Keys are kept.
 	 */
 	public static function select_rows( $rows, $question ) {
-		$rows = is_array( $rows ) ? $rows : array();
-		$q    = self::normalize_text( (string) $question );
+		$q = self::normalize_text( (string) $question );
 		if ( '' === $q || empty( $rows ) ) {
 			return $rows;
 		}
 		$matched = array();
+		$hit     = false;
 		foreach ( $rows as $i => $row ) {
-			if ( ! is_array( $row ) ) {
+			$keywords = self::row_keywords( $row );
+			if ( empty( $keywords ) ) {
+				$matched[ $i ] = $row;
 				continue;
 			}
-			foreach ( self::row_keywords( $row ) as $kw ) {
+			foreach ( $keywords as $kw ) {
 				if ( self::question_has_keyword( $q, $kw ) ) {
 					$matched[ $i ] = $row;
+					$hit          = true;
 					break;
 				}
 			}
 		}
-		return empty( $matched ) ? $rows : $matched;
+		return $hit ? $matched : $rows;
 	}
 
 	/**
 	 * Fetch all given URLs live and return clean page text.
 	 *
-	 * Only the rows whose keywords match the question are read; when no
-	 * keyword matches, all rows are read (see select_rows()).
+	 * Rows without keywords are always read. Rows with keywords are read when
+	 * a keyword matches the question; when no keyword matches, all rows are
+	 * read (see select_rows()).
 	 *
 	 * Linked pages on the same site as an enabled page are also read, one level
 	 * deep (links on a linked page are not followed). The links are picked by
@@ -142,7 +144,8 @@ class LSC_Scraper {
 			'errors' => array(),
 		);
 
-		// Keyword rule: if the question has a keyword of a page, read only those pages.
+		// Keyword rule: rows without keywords are always read; rows with keywords
+		// are read when one of their keywords is in the question.
 		$rows = self::select_rows( $rows, $question );
 
 		$mcp = LSC_Settings::effective_mcp( $settings );
