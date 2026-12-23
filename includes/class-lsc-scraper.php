@@ -33,6 +33,11 @@ class LSC_Scraper {
 	const MAX_LINKS_TOTAL = 6;
 
 	/**
+	 * Max characters kept from one page.
+	 */
+	const MAX_TEXT = 60000;
+
+	/**
 	 * Split the keyword list of one URL row into clean keywords.
 	 *
 	 * Keywords are separated by commas. Each keyword is made lower case and
@@ -534,42 +539,33 @@ class LSC_Scraper {
 	private static function pick_links( $page_links, $question, &$seen ) {
 		$terms      = LSC_Answer::terms( (string) $question );
 		$candidates = array();
-		$order      = 0;
 
 		foreach ( $page_links as $pi => $links ) {
-			foreach ( (array) $links as $link ) {
+			foreach ( $links as $link ) {
 				$candidates[] = array(
 					'page'  => $pi,
 					'url'   => $link['url'],
 					'label' => $link['label'],
-					'score' => $terms ? LSC_Answer::coverage( $link['label'], $terms ) : 0.0,
-					'order' => $order,
+					'score' => LSC_Answer::coverage( $link['label'], $terms ),
 				);
-				$order++;
 			}
 		}
 
 		// With question words: best match first, and links without a match are
-		// not read. Without question words: the first links in page order.
+		// not read. Equal scores stay in page order. Without question words:
+		// the first links in page order.
 		if ( $terms ) {
-			$candidates = array_values(
-				array_filter(
-					$candidates,
-					function ( $item ) {
-						return $item['score'] > 0;
-					}
-				)
-			);
-			// Ties keep page order (usort is not stable on PHP 7.4).
-			usort(
-				$candidates,
-				function ( $a, $b ) {
-					if ( $a['score'] === $b['score'] ) {
-						return $a['order'] - $b['order'];
-					}
-					return ( $a['score'] < $b['score'] ) ? 1 : -1;
+			$groups = array();
+			foreach ( $candidates as $item ) {
+				if ( $item['score'] > 0 ) {
+					$groups[ (string) $item['score'] ][] = $item;
 				}
-			);
+			}
+			krsort( $groups, SORT_NUMERIC );
+			$candidates = array();
+			foreach ( $groups as $group ) {
+				$candidates = array_merge( $candidates, $group );
+			}
 		}
 
 		$chosen   = array();
@@ -643,6 +639,12 @@ class LSC_Scraper {
 					array( 'data', 'html' ),
 				)
 			);
+		}
+
+		// Keenable Fetch text: "session_id: ...\nid: ...\n\nTitle: ...\nURL: ...\nPublished: ...\n\n<markdown>".
+		if ( '' === trim( $text ) && preg_match( '/\Asession_id:[^\n]*\nid:[^\n]*\n\s*Title:\s*(.+?)\nURL:[^\n]*\n(?:(?:Published|Truncated):[^\n]*\n)*\n(.*)\z/s', $raw, $km ) ) {
+			$title = trim( $km[1], " \t\"'" );
+			$text  = (string) $km[2];
 		}
 
 		// Jina AI Reader text: "url: ...\ntitle: ...\nlinks:\n  - anchorText: ...\ncontent: >-\n  ...".
@@ -726,6 +728,16 @@ class LSC_Scraper {
 
 		// Remove images, keep link text, drop raw HTML tags.
 		$text = preg_replace( '/!\[[^\]]*\]\([^)]*\)/', '', $text );
+
+		// Lines that hold only links are menus, breadcrumbs or link lists, not page text.
+		$text = preg_replace_callback(
+			'/^[ \t]*(?:[-*+•][ \t]+)?(?:\[[^\]\n]*\]\([^)\n]*\)[ \t]*)+$/m',
+			function () {
+				return '';
+			},
+			$text
+		);
+
 		$text = preg_replace( '/\[([^\]]+)\]\([^)]*\)/', '$1', $text );
 		$text = wp_strip_all_tags( $text );
 
@@ -739,13 +751,78 @@ class LSC_Scraper {
 		$text = preg_replace( '/\n{3,}/', "\n\n", $text );
 		$text = trim( (string) $text );
 
+		// Keep only the main content: no menus or page labels.
+		$text = self::main_content( $text );
+
 		// Keep the text small enough to search quickly.
-		$limit = 20000;
+		$limit = self::MAX_TEXT;
 		if ( function_exists( 'mb_strlen' ) ? mb_strlen( $text ) > $limit : strlen( $text ) > $limit ) {
 			$text = function_exists( 'mb_substr' ) ? mb_substr( $text, 0, $limit ) : substr( $text, 0, $limit );
 		}
 
 		return $text;
+	}
+
+	/**
+	 * Keep the main content of a page: drop the menu lines at the top and at
+	 * the bottom (breadcrumbs, header and footer menus) and common page labels.
+	 *
+	 * A menu line is short, has no sentence end, and is not a numbered step or
+	 * a list item with a sentence. A run of 3 or more such lines at the start
+	 * or at the end of the page is a menu and is removed.
+	 *
+	 * @param string $text Plain page text.
+	 * @return string
+	 */
+	private static function main_content( $text ) {
+		$lines = explode( "\n", (string) $text );
+
+		// Labels that are never part of an answer.
+		$chrome = array( 'skip to main content', 'skip to content', 'you are here', 'you are here:', 'table of contents', 'toggle navigation', 'menu', 'search', 'share', 'print', 'email', 'home' );
+		foreach ( $lines as $i => $line ) {
+			if ( in_array( strtolower( trim( $line ) ), $chrome, true ) ) {
+				$lines[ $i ] = '';
+			}
+		}
+
+		// True for a menu line: short, no sentence end, not a step.
+		$is_menu = function ( $line ) {
+			$line = trim( (string) $line );
+			if ( '' === $line || strlen( $line ) > 50 ) {
+				return false;
+			}
+			if ( preg_match( '/^\(?0?\d{1,2}[.)]\s+/', $line ) ) {
+				return false; // A numbered step.
+			}
+			if ( preg_match( '/[.!?]$/', $line ) ) {
+				return false; // The end of a sentence.
+			}
+			return str_word_count( $line ) <= 6;
+		};
+
+		// Drop the run of menu lines at the top and at the bottom.
+		foreach ( array( false, true ) as $from_end ) {
+			$order = $from_end ? array_reverse( array_keys( $lines ) ) : array_keys( $lines );
+			$run   = array();
+			foreach ( $order as $i ) {
+				if ( '' === trim( $lines[ $i ] ) ) {
+					continue;
+				}
+				if ( ! $is_menu( $lines[ $i ] ) ) {
+					break;
+				}
+				$run[] = $i;
+			}
+			if ( count( $run ) >= 3 ) {
+				foreach ( $run as $i ) {
+					$lines[ $i ] = '';
+				}
+			}
+		}
+
+		$text = implode( "\n", $lines );
+		$text = preg_replace( '/\n{3,}/', "\n\n", $text );
+		return trim( (string) $text );
 	}
 
 	/**
