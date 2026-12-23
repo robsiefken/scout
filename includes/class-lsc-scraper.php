@@ -131,14 +131,16 @@ class LSC_Scraper {
 	 *
 	 * Linked pages on the same site as an enabled page are also read, one level
 	 * deep (links on a linked page are not followed). The links are picked by
-	 * matching their link text to the question.
+	 * matching their link text to the question. When $follow_links is false,
+	 * links on the pages are not read (used for web search results).
 	 *
-	 * @param array  $rows     URL rows: {url, label, keywords}.
-	 * @param array  $settings Plugin settings.
-	 * @param string $question Visitor question. Page keywords and link text are matched against it.
+	 * @param array  $rows         URL rows: {url, label, keywords}.
+	 * @param array  $settings     Plugin settings.
+	 * @param string $question     Visitor question. Page keywords and link text are matched against it.
+	 * @param bool   $follow_links Read same-site links found on the pages.
 	 * @return array {pages: array[], errors: string[]}
 	 */
-	public static function scrape( $rows, $settings, $question = '' ) {
+	public static function scrape( $rows, $settings, $question = '', $follow_links = true ) {
 		$result = array(
 			'pages'  => array(),
 			'errors' => array(),
@@ -178,8 +180,10 @@ class LSC_Scraper {
 
 			if ( ! empty( $res['ok'] ) ) {
 				list( $raw_text, $title ) = self::extract_text( $res['text'] );
-				$links                    = self::find_links( $raw_text, $url );
 				$text                     = self::clean( $raw_text );
+				if ( $follow_links ) {
+					$links = self::find_links( $raw_text, $url );
+				}
 			}
 
 			if ( '' !== $text ) {
@@ -266,7 +270,7 @@ class LSC_Scraper {
 	 * Read the given URLs live, one response per URL in the same order.
 	 *
 	 * With the "rotate" preset each URL goes to the next free service (Firecrawl,
-	 * Geonode, You.com, Jina AI, Exa). The starting service moves on with every
+	 * Geonode, You.com, Jina AI, Exa, Keenable). The starting service moves on with every
 	 * question, so the services take turns and their free limits add up. A URL
 	 * that fails on one service is tried again on the next service.
 	 *
