@@ -52,6 +52,8 @@ class LSC_Settings {
 			'mcp_preset'    => 'rotate',
 			'mcp_api_key'   => '',
 			'max_urls'      => 8,
+			'exa_search'    => 0,
+			'exa_api_key'   => '',
 			'show_widget'   => 1,
 			'widget_title'  => 'Ask Scout for help',
 			'widget_intro'  => 'How may I assist you today?',
@@ -80,7 +82,7 @@ class LSC_Settings {
 				'args'     => '',
 				'auth'     => 'none',
 				'rotate'   => true,
-				'help'     => 'No key needed. Each page read goes to the next free service: Firecrawl, Geonode, You.com, Jina AI and Exa. The starting service moves on with every question, so the free limits of all the services add up. If a service fails or is at its limit, the page is tried on the next service. The API key field is not used in this mode.',
+				'help'     => 'No key needed. Each page read goes to the next free service: Firecrawl, Geonode, You.com, Jina AI, Exa and Keenable. The starting service moves on with every question, so the free limits of all the services add up. If a service fails or is at its limit, the page is tried on the next service. The API key field is not used in this mode.',
 			),
 			'firecrawl' => array(
 				'label'    => 'Firecrawl (no key needed)',
@@ -226,6 +228,15 @@ class LSC_Settings {
 				'headers'  => array(),
 			);
 		}
+		// Keenable Fetch is part of the rotation only, not a single-service choice.
+		$out[] = array(
+			'key'      => 'keenable',
+			'label'    => 'Keenable Fetch (no key needed)',
+			'endpoint' => 'https://api.keenable.ai/mcp-public',
+			'tool'     => 'fetch_page_content',
+			'args'     => '{"urls":["{{url}}"],"max_age_hours":0}',
+			'headers'  => array(),
+		);
 		return $out;
 	}
 
@@ -371,6 +382,10 @@ class LSC_Settings {
 		$max             = isset( $input['max_urls'] ) ? absint( $input['max_urls'] ) : $defaults['max_urls'];
 		$out['max_urls'] = max( 1, min( 20, $max ? $max : $defaults['max_urls'] ) );
 
+		// Exa search.
+		$out['exa_search']  = ! empty( $input['exa_search'] ) ? 1 : 0;
+		$out['exa_api_key'] = isset( $input['exa_api_key'] ) ? trim( sanitize_text_field( (string) $input['exa_api_key'] ) ) : '';
+
 		// Widget.
 		$out['show_widget']  = ! empty( $input['show_widget'] ) ? 1 : 0;
 		$title               = isset( $input['widget_title'] ) ? sanitize_text_field( (string) $input['widget_title'] ) : '';
@@ -500,6 +515,23 @@ class LSC_Settings {
 						<td>
 							<input type="number" class="small-text" id="lsc-max-urls" name="lsc_settings[max_urls]" min="1" max="20" value="<?php echo (int) $s['max_urls']; ?>">
 							<p class="description">Each enabled page is fetched live for every question. More pages means slower answers and more requests to the scraping service.</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">Exa search</th>
+						<td>
+							<label for="lsc-exa-search">
+								<input type="checkbox" id="lsc-exa-search" name="lsc_settings[exa_search]" value="1" <?php checked( ! empty( $s['exa_search'] ) ); ?>>
+								Find pages with Exa search first
+							</label>
+							<p class="description">When on, Scout asks Exa for the top pages about the question on this site, reads those pages live, and answers from them. If Exa finds no pages, or the search fails, Scout reads the page list above instead. Needs an Exa API key.</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="lsc-exa-key">Exa API key</label></th>
+						<td>
+							<input type="password" class="regular-text" id="lsc-exa-key" name="lsc_settings[exa_api_key]" value="<?php echo esc_attr( $s['exa_api_key'] ); ?>" autocomplete="new-password" spellcheck="false">
+							<p class="description">Used only for Exa search. Get a key at https://dashboard.exa.ai/api-keys.</p>
 						</td>
 					</tr>
 				</table>
