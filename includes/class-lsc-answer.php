@@ -449,6 +449,6 @@ class LSC_Answer {
 		if ( false !== $space && $space > $limit * 0.6 ) {
 			$short = substr( $short, 0, $space );
 		}
-		return rtrim( $short, " ,;:.\u{2026}" ) . '\u{2026}';
+		return rtrim( $short, " ,;:." ) . '…';
 	}
 }
