@@ -196,7 +196,7 @@ class LSC_Answer {
 	 * @param string $question Question.
 	 * @return array term => weight
 	 */
-	private static function terms( $question ) {
+	public static function terms( $question ) {
 		$q     = strtolower( remove_accents( (string) $question ) );
 		$q     = preg_replace( '/[^a-z0-9\s\-]/', ' ', $q );
 		$parts = preg_split( '/\s+/', trim( (string) $q ) );
@@ -229,6 +229,31 @@ class LSC_Answer {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * How much of the question the words of a text cover: 0 to 1.
+	 *
+	 * Used for page titles and for the link text of linked pages.
+	 *
+	 * @param string $text  Text to test.
+	 * @param array  $terms Question terms and weights (from terms()).
+	 * @return float 0 to 1: the share of the question weight found in the text.
+	 */
+	public static function coverage( $text, $terms ) {
+		$total = array_sum( (array) $terms );
+		$text  = trim( (string) $text );
+		if ( $total <= 0 || '' === $text ) {
+			return 0.0;
+		}
+		$hay  = ' ' . preg_replace( '/[^a-z0-9\s\-]/', ' ', strtolower( remove_accents( $text ) ) ) . ' ';
+		$hits = 0.0;
+		foreach ( (array) $terms as $term => $weight ) {
+			if ( self::term_hits( $hay, $term ) > 0 ) {
+				$hits += (float) $weight;
+			}
+		}
+		return min( 1.0, $hits / $total );
 	}
 
 	/**
@@ -314,15 +339,8 @@ class LSC_Answer {
 		}
 
 		foreach ( $pages as $pi => $page ) {
-			$title_hay = ' ' . preg_replace( '/[^a-z0-9\s\-]/', ' ', strtolower( remove_accents( $page['title'] . ' ' . ( isset( $page['label'] ) ? $page['label'] : '' ) ) ) ) . ' ';
-			$hits      = 0;
-			foreach ( $terms as $term => $weight ) {
-				if ( self::term_hits( $title_hay, $term ) > 0 ) {
-					$hits += $weight;
-				}
-			}
 			// How much of the question the page title (or label) covers: 0 to 1.
-			$title_match = min( 1.0, $hits / $total );
+			$title_match = self::coverage( $page['title'] . ' ' . ( isset( $page['label'] ) ? $page['label'] : '' ), $terms );
 
 			foreach ( self::chunks( $page['text'] ) as $chunk ) {
 				$hay       = ' ' . preg_replace( '/[^a-z0-9\s\-]/', ' ', strtolower( remove_accents( $chunk ) ) ) . ' ';
@@ -391,13 +409,7 @@ class LSC_Answer {
 		$best       = 0;
 		$best_score = -1;
 		foreach ( $sentences as $i => $sentence ) {
-			$hay   = ' ' . preg_replace( '/[^a-z0-9\s\-]/', ' ', strtolower( remove_accents( $sentence ) ) ) . ' ';
-			$score = 0;
-			foreach ( $terms as $term => $weight ) {
-				if ( self::term_hits( $hay, $term ) > 0 ) {
-					$score += $weight;
-				}
-			}
+			$score = self::coverage( $sentence, $terms );
 			if ( $score > $best_score ) {
 				$best_score = $score;
 				$best       = $i;
@@ -437,6 +449,6 @@ class LSC_Answer {
 		if ( false !== $space && $space > $limit * 0.6 ) {
 			$short = substr( $short, 0, $space );
 		}
-		return rtrim( $short, " ,;:." ) . '…';
+		return rtrim( $short, " ,;:.\u{2026}" ) . '\u{2026}';
 	}
 }
