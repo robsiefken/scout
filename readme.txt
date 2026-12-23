@@ -4,7 +4,7 @@ Tags: chatbot, mcp, scraper, chat
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.23
+Stable tag: 1.2.24
 License: GPL-2.0-or-later
 
 A chatbot that reads the pages you choose in real time through a free web-scraping MCP server and answers visitor questions from them.
@@ -67,6 +67,9 @@ After the first install, WordPress checks the GitHub repository (https://github.
 Each push to main also builds scout.zip and puts it on the release for the version in this readme.txt: tag v<version> and title "Scout <version>".
 
 == Changelog ==
+
+= 1.2.24 =
+* Chat widget: text contrast is fixed. The header title, the Send label and the input placeholder now reach at least 4.5:1 on the glass. The header and Send glass use a deeper blue, the sheen is a little lighter, and the placeholder is darker. The glass look stays.
 
 = 1.2.23 =
 * New: Google search fallback (optional). Turn on "Search Google when the pages have no answer" and add a Serper API key under Settings > Scout. When no passage on the pages matches the question, Scout runs a Google search for the question, reads the top 3 results live and answers from them. The answer says that it comes from the web. Serper returns Google results; Google's own Custom Search JSON API is closed to new customers.
