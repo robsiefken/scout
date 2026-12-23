@@ -4,7 +4,7 @@ Tags: chatbot, mcp, scraper, chat
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.18
+Stable tag: 1.2.22
 License: GPL-2.0-or-later
 
 A chatbot that reads the pages you choose in real time through a free web-scraping MCP server and answers visitor questions from them.
@@ -15,12 +15,15 @@ Scout adds a chat widget to the site. When a visitor asks a question, the plugin
 
 Each page can also have keywords (words or short phrases, separated by commas). If the question contains a keyword from one or more pages, the plugin reads only those pages. If the question contains no keyword, it reads all enabled pages. A page without keywords is not read when another page has a matching keyword.
 
-Five free services work without a key: Firecrawl, Geonode, You.com, Jina AI Reader and Exa. By default the plugin rotates through them: each page read goes to the next service, and the starting service moves on with every question. This adds up the free limits of all five services. If a service fails or is at its limit, the page is tried on the next service. You can also pick one service only.
+Exa search (optional): with an Exa API key and the setting on, Scout first asks Exa for the top pages about the question on this site, reads those pages live, and answers from them. If Exa finds no pages or the search fails, Scout reads the enabled page list as before.
+
+Six free services work without a key: Firecrawl, Geonode, You.com, Jina AI Reader, Exa and Keenable Fetch. By default the plugin rotates through them: each page read goes to the next service, and the starting service moves on with every question. This adds up the free limits of all six services. If a service fails or is at its limit, the page is tried on the next service. You can also pick one service only.
 
 Settings (Settings > Scout):
 
 * Pages the chatbot can search: add, remove, edit or turn off URLs, and give each page optional keywords.
 * Web-scraping MCP server: rotate all free services (default), or pick one: Firecrawl, Geonode, You.com, Jina AI Reader or Exa. All of them work without a key. An optional free API key works with a single service and gives a higher limit. Rotation mode does not use the key.
+* Exa search (optional): on/off and an Exa API key. When on, Scout finds the top pages for each question with Exa search first and reads them.
 * Chat widget: title and button label, welcome message, and on/off for the floating button.
 * Test the chatbot: ask a test question from the settings page.
 
@@ -61,6 +64,21 @@ After the first install, WordPress checks the GitHub repository (https://github.
 Each push to main also builds scout.zip and puts it on the release for the version in this readme.txt: tag v<version> and title "Scout <version>".
 
 == Changelog ==
+
+= 1.2.22 =
+* Pages: the text kept from each page now holds only the main content. Menus, breadcrumbs and link lists are removed.
+* Pages: the text limit for one page is raised from 20,000 to 60,000 characters.
+* Answers: menu lists and other lists of short lines are left out of the passages. Short passages score lower, so a long explanation wins over a one-line list.
+* Chat widget: the panel glass is lighter, so the blurred page colours show through. The bot bubbles, input bar and footer are a little more see-through. The header, launcher, Send button and user bubbles keep their strong blue so text stays easy to read.
+
+= 1.2.21 =
+* Answers: a passage now has to match most of the question's content words. When no passage matches most of them, the chatbot replies "I could not find an answer" instead of showing a loose match.
+
+= 1.2.20 =
+* New: Exa search (optional). Turn on "Find pages with Exa search first" and add an Exa API key under Settings > Scout. For each question, Scout asks Exa for the top pages about the question on this site, reads those pages live, and answers from them. If Exa finds no pages or the search fails, Scout reads the enabled page list as before.
+
+= 1.2.19 =
+* New: Keenable Fetch is now part of the rotation of free services (no key needed). The rotation order is Firecrawl, Geonode, You.com, Jina AI, Exa and Keenable.
 
 = 1.2.18 =
 * New: keywords for each URL. Each page in the list can have keywords (words or short phrases, separated by commas). If the question contains a keyword from one or more pages, the chatbot reads only those pages. If the question contains no keyword, it reads all enabled pages. A page without keywords is not read when another page has a matching keyword. Keywords match whole words, and also a plural with "s" or "es" ("team" matches "teams").
