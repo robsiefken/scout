@@ -13,7 +13,7 @@ A chatbot that reads the pages you choose in real time through a free web-scrapi
 
 Scout adds a chat widget to the site. When a visitor asks a question, the plugin calls a free web-scraping MCP server (a cloud tool that runs a real browser) for every enabled URL, reads the live page text, and answers from that text with links to the source pages. The plugin also reads links on the same site that it finds on each enabled page. It picks the links whose link text matches the question best: up to 3 linked pages from each enabled page, and up to 6 linked pages in total for one question. Links that do not match the question are not read.
 
-Each page can also have keywords (words or short phrases, separated by commas). If the question contains a keyword from one or more pages, the plugin reads only those pages. If the question contains no keyword, it reads all enabled pages. A page without keywords is not read when another page has a matching keyword.
+Each page can also have keywords (words or short phrases, separated by commas). Pages without keywords are always read. If the question contains a keyword from one or more pages, the plugin reads those pages too. If the question contains no keyword, it reads all enabled pages.
 
 Exa search (optional): with an Exa API key and the setting on, Scout first asks Exa for the top pages about the question on this site, reads those pages live, and answers from them. If Exa finds no pages or the search fails, Scout reads the enabled page list as before.
 
@@ -66,6 +66,7 @@ Each push to main also builds scout.zip and puts it on the release for the versi
 == Changelog ==
 
 = 1.2.22 =
+* Keywords: pages without keywords are now read also when another page has a keyword that matches the question.
 * Pages: the text kept from each page now holds only the main content. Menus, breadcrumbs and link lists are removed.
 * Pages: the text limit for one page is raised from 20,000 to 60,000 characters.
 * Answers: menu lists and other lists of short lines are left out of the passages. Short passages score lower, so a long explanation wins over a one-line list.
