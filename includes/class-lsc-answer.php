@@ -259,6 +259,8 @@ class LSC_Answer {
 	/**
 	 * Split a page into small passages.
 	 *
+	 * Menus and other lists of short lines are left out: they are not passages.
+	 *
 	 * @param string $text Page text.
 	 * @return array
 	 */
@@ -266,6 +268,9 @@ class LSC_Answer {
 		$blocks = preg_split( '/\n\s*\n+/', (string) $text );
 		$out    = array();
 		foreach ( (array) $blocks as $block ) {
+			if ( self::is_list( $block ) ) {
+				continue;
+			}
 			$block = trim( preg_replace( '/\s+/', ' ', (string) $block ) );
 			if ( strlen( $block ) < 25 ) {
 				continue;
@@ -288,6 +293,35 @@ class LSC_Answer {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * True when a block looks like a menu or a list of short lines, not prose.
+	 *
+	 * Numbered steps are content and do not count. A block of 3 or more short
+	 * lines without a sentence end, and with at least 60% of its lines like
+	 * that, is a list.
+	 *
+	 * @param string $block Block of page text (with line breaks).
+	 * @return bool
+	 */
+	private static function is_list( $block ) {
+		$lines = preg_split( '/\s*\n\s*/', trim( (string) $block ) );
+		if ( ! is_array( $lines ) || count( $lines ) < 3 ) {
+			return false;
+		}
+		$items = 0;
+		foreach ( $lines as $line ) {
+			$line = trim( (string) $line );
+			if ( '' === $line || preg_match( '/^\(?0?\d{1,2}[.)]\s+/', $line ) ) {
+				continue; // A numbered step.
+			}
+			$line = preg_replace( '/^[-*+•]\s+/', '', $line );
+			if ( strlen( $line ) <= 60 && ! preg_match( '/[.!?]$/', $line ) ) {
+				$items++;
+			}
+		}
+		return $items >= 3 && $items * 10 >= count( $lines ) * 6;
 	}
 
 	/**
@@ -326,6 +360,10 @@ class LSC_Answer {
 	/**
 	 * Score every passage against the question, best first.
 	 *
+	 * Only passages that match most of the question's content words are
+	 * scored. A loose passage (half or fewer of the words) is left out, so the
+	 * answer is "I could not find an answer" when nothing matches well.
+	 *
 	 * @param array $terms Question terms and weights.
 	 * @param array $pages Pages.
 	 * @return array List of {page, chunk, score, title}
@@ -345,22 +383,29 @@ class LSC_Answer {
 			foreach ( self::chunks( $page['text'] ) as $chunk ) {
 				$hay       = ' ' . preg_replace( '/[^a-z0-9\s\-]/', ' ', strtolower( remove_accents( $chunk ) ) ) . ' ';
 				$chunk_hits = 0;
-				$extra     = 0;
+				$matched    = 0;
+				$extra      = 0;
 				foreach ( $terms as $term => $weight ) {
 					$count = self::term_hits( $hay, $term );
 					if ( $count > 0 ) {
 						$chunk_hits += $weight;
-						$extra      += $weight * ( 1 + log( 1 + min( $count, 6 ) ) );
+						$matched++;
+						$extra      += $weight * ( 1 + log( 1 + min( $count, 4 ) ) );
 					}
 				}
-				if ( $chunk_hits <= 0 ) {
+				// A passage must match most of the question's content words.
+				// A loose match (half or fewer of the words) is not an answer.
+				if ( $matched * 2 <= count( $terms ) ) {
 					continue;
 				}
 				$score = ( ( $chunk_hits / $total ) * 2 ) + ( $extra / 10 ) + ( 2.0 * $title_match );
 
-				// Very short passages (headings, menu labels) are weaker answers.
-				if ( strlen( $chunk ) < 70 ) {
-					$score *= 0.5;
+				// Short passages (headings, one-line tips) are weaker answers.
+				$len = strlen( $chunk );
+				if ( $len < 120 ) {
+					$score *= 0.4;
+				} elseif ( $len < 220 ) {
+					$score *= 0.7;
 				}
 
 				$scored[] = array(
