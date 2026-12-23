@@ -148,6 +148,20 @@ class LSC_Settings {
 		if ( ! is_array( $settings['urls'] ) ) {
 			$settings['urls'] = array();
 		}
+		// Fill in missing row fields (settings saved before a field existed).
+		$rows = array();
+		foreach ( $settings['urls'] as $row ) {
+			if ( ! is_array( $row ) || empty( $row['url'] ) ) {
+				continue;
+			}
+			$rows[] = array(
+				'url'      => (string) $row['url'],
+				'label'    => isset( $row['label'] ) ? (string) $row['label'] : '',
+				'keywords' => isset( $row['keywords'] ) ? (string) $row['keywords'] : '',
+				'enabled'  => ! empty( $row['enabled'] ) ? 1 : 0,
+			);
+		}
+		$settings['urls'] = $rows;
 		return $settings;
 	}
 
@@ -341,9 +355,10 @@ class LSC_Settings {
 				}
 				$seen[ $url ] = true;
 				$out['urls'][] = array(
-					'url'     => $url,
-					'label'   => isset( $row['label'] ) ? sanitize_text_field( (string) $row['label'] ) : '',
-					'enabled' => ! empty( $row['enabled'] ) ? 1 : 0,
+					'url'      => $url,
+					'label'    => isset( $row['label'] ) ? sanitize_text_field( (string) $row['label'] ) : '',
+					'keywords' => isset( $row['keywords'] ) ? sanitize_text_field( (string) $row['keywords'] ) : '',
+					'enabled'  => ! empty( $row['enabled'] ) ? 1 : 0,
 				);
 			}
 		}
@@ -391,12 +406,14 @@ class LSC_Settings {
 				<?php settings_fields( self::GROUP ); ?>
 
 				<h2 class="title">1. Pages the chatbot can search</h2>
-				<p class="description">Add, remove, edit or turn off pages. Only enabled pages are read. The chatbot also reads links on the same site that it finds on an enabled page: up to 3 linked pages from each enabled page, and up to 6 linked pages in total for one question. The chatbot reads up to <strong><?php echo (int) $s['max_urls']; ?></strong> enabled pages for each question (change this below).</p>
+				<p class="description">Add, remove, edit or turn off pages. Only enabled pages are read. The chatbot also reads links on the same site that it finds on an enabled page. It picks the links whose link text matches the question best: up to 3 linked pages from each enabled page, and up to 6 linked pages in total for one question. The chatbot reads up to <strong><?php echo (int) $s['max_urls']; ?></strong> enabled pages for each question (change this below).</p>
+				<p class="description"><strong>Keywords (optional):</strong> add words or short phrases for a page, separated by commas (for example: teams, meeting, class). If the question contains a keyword from one or more pages, the chatbot reads only those pages. If the question contains no keyword, it reads all enabled pages. A page without keywords is not read when another page has a matching keyword.</p>
 				<table class="widefat striped lsc-url-table" id="lsc-url-table">
 					<thead>
 						<tr>
 							<th class="lsc-col-on">On</th>
 							<th class="lsc-col-label">Label (optional)</th>
+							<th class="lsc-col-keywords">Keywords (optional)</th>
 							<th>URL</th>
 							<th class="lsc-col-del"><span class="screen-reader-text">Remove</span></th>
 						</tr>
@@ -414,6 +431,10 @@ class LSC_Settings {
 								<td class="lsc-col-label">
 									<label class="screen-reader-text" for="lsc-url-label-<?php echo (int) $i; ?>">Label</label>
 									<input type="text" class="regular-text" id="lsc-url-label-<?php echo (int) $i; ?>" name="lsc_settings[urls][<?php echo (int) $i; ?>][label]" value="<?php echo esc_attr( $row['label'] ); ?>" placeholder="For example: Share Your Screen">
+								</td>
+								<td class="lsc-col-keywords">
+									<label class="screen-reader-text" for="lsc-url-keywords-<?php echo (int) $i; ?>">Keywords</label>
+									<input type="text" class="regular-text" id="lsc-url-keywords-<?php echo (int) $i; ?>" name="lsc_settings[urls][<?php echo (int) $i; ?>][keywords]" value="<?php echo esc_attr( $row['keywords'] ); ?>" placeholder="For example: teams, meeting, class">
 								</td>
 								<td>
 									<label class="screen-reader-text" for="lsc-url-url-<?php echo (int) $i; ?>">URL</label>
@@ -439,6 +460,9 @@ class LSC_Settings {
 						</td>
 						<td class="lsc-col-label">
 							<input type="text" class="regular-text" name="lsc_settings[urls][__i__][label]" value="" placeholder="For example: Share Your Screen">
+						</td>
+						<td class="lsc-col-keywords">
+							<input type="text" class="regular-text" name="lsc_settings[urls][__i__][keywords]" value="" placeholder="For example: teams, meeting, class">
 						</td>
 						<td>
 							<input type="url" class="large-text code" name="lsc_settings[urls][__i__][url]" value="" placeholder="https://e.swedishinstitute.edu/knowledge-base/...">

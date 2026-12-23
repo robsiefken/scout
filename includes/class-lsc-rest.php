@@ -120,6 +120,10 @@ class LSC_Rest {
 		if ( empty( $rows ) ) {
 			return new WP_Error( 'lsc_no_pages', 'No pages are set up yet. An admin must add pages under Settings > Scout.', array( 'status' => 400 ) );
 		}
+		// Keyword rule: if the question has a keyword of a page, use only pages
+		// with a matching keyword. No match: use all enabled pages. This runs
+		// before the max-pages cut, so a matching page is never cut off.
+		$rows = array_values( LSC_Scraper::select_rows( $rows, $question ) );
 		$rows = array_slice( $rows, 0, max( 1, min( 20, (int) $settings['max_urls'] ) ) );
 
 		// Give the scraping calls time on slower hosts.
@@ -127,8 +131,9 @@ class LSC_Rest {
 			@set_time_limit( 120 );
 		}
 
+
 		$start  = microtime( true );
-		$scrape = LSC_Scraper::scrape( $rows, $settings );
+		$scrape = LSC_Scraper::scrape( $rows, $settings, $question );
 
 		// Extra notes for a logged-in admin (the Test the chatbot box).
 		$is_admin    = current_user_can( 'manage_options' );
