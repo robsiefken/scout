@@ -16,8 +16,9 @@
 	text-align: center;
 }
 
-.lsc-admin .lsc-col-label {
-	width: 220px;
+.lsc-admin .lsc-col-label,
+.lsc-admin .lsc-col-keywords {
+	width: 210px;
 }
 
 .lsc-admin .lsc-col-del {

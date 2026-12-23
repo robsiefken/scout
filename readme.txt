@@ -4,20 +4,22 @@ Tags: chatbot, mcp, scraper, chat
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.14
+Stable tag: 1.2.18
 License: GPL-2.0-or-later
 
 A chatbot that reads the pages you choose in real time through a free web-scraping MCP server and answers visitor questions from them.
 
 == Description ==
 
-Scout adds a chat widget to the site. When a visitor asks a question, the plugin calls a free web-scraping MCP server (a cloud tool that runs a real browser) for every enabled URL, reads the live page text, and answers from that text with links to the source pages. The plugin also reads links on the same site that it finds on each enabled page (up to 3 linked pages from each enabled page, and 6 linked pages in total for one question).
+Scout adds a chat widget to the site. When a visitor asks a question, the plugin calls a free web-scraping MCP server (a cloud tool that runs a real browser) for every enabled URL, reads the live page text, and answers from that text with links to the source pages. The plugin also reads links on the same site that it finds on each enabled page. It picks the links whose link text matches the question best: up to 3 linked pages from each enabled page, and up to 6 linked pages in total for one question. Links that do not match the question are not read.
+
+Each page can also have keywords (words or short phrases, separated by commas). If the question contains a keyword from one or more pages, the plugin reads only those pages. If the question contains no keyword, it reads all enabled pages. A page without keywords is not read when another page has a matching keyword.
 
 Five free services work without a key: Firecrawl, Geonode, You.com, Jina AI Reader and Exa. By default the plugin rotates through them: each page read goes to the next service, and the starting service moves on with every question. This adds up the free limits of all five services. If a service fails or is at its limit, the page is tried on the next service. You can also pick one service only.
 
 Settings (Settings > Scout):
 
-* Pages the chatbot can search: add, remove, edit or turn off URLs.
+* Pages the chatbot can search: add, remove, edit or turn off URLs, and give each page optional keywords.
 * Web-scraping MCP server: rotate all free services (default), or pick one: Firecrawl, Geonode, You.com, Jina AI Reader or Exa. All of them work without a key. An optional free API key works with a single service and gives a higher limit. Rotation mode does not use the key.
 * Chat widget: title and button label, welcome message, and on/off for the floating button.
 * Test the chatbot: ask a test question from the settings page.
@@ -59,6 +61,18 @@ After the first install, WordPress checks the GitHub repository (https://github.
 Each push to main also builds scout.zip and puts it on the release for the version in this readme.txt: tag v<version> and title "Scout <version>".
 
 == Changelog ==
+
+= 1.2.18 =
+* New: keywords for each URL. Each page in the list can have keywords (words or short phrases, separated by commas). If the question contains a keyword from one or more pages, the chatbot reads only those pages. If the question contains no keyword, it reads all enabled pages. A page without keywords is not read when another page has a matching keyword. Keywords match whole words, and also a plural with "s" or "es" ("team" matches "teams").
+
+= 1.2.17 =
+* Chat widget: the liquid glass colours now keep text readable in browsers that do not paint background blur (for example Firefox with software rendering). Panels and bubbles are more opaque, the blue launcher, header, send button and user bubbles are darker, and the close button has a dark glass circle.
+
+= 1.2.16 =
+* Chat widget: new liquid glass look. The panel, message bubbles, input bar, send button and launcher are now frosted glass with blur, rounded corners and soft highlights, to match the site.
+
+= 1.2.15 =
+* Linked pages: the chatbot now picks which links to read by matching the link text to the question. The best matches come first, up to 3 linked pages from each enabled page and 6 in total for one question. Links that do not match the question are not read. It no longer reads the first three links on each page.
 
 = 1.2.14 =
 * The Test the chatbot box now tells the admin when Firecrawl has no API key, or when Firecrawl does not accept the API key. This shows why a saved copy was used.

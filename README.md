@@ -1,6 +1,6 @@
 # Scout
 
-A WordPress chatbot that reads the pages you choose in real time through free web-scraping MCP servers, then answers visitor questions from them. Version 1.2.14.
+A WordPress chatbot that reads the pages you choose in real time through free web-scraping MCP servers, then answers visitor questions from them. Version 1.2.18.
 
 ## What it does
 
@@ -10,9 +10,10 @@ Five free services work without a key: Firecrawl, Geonode, You.com, Jina AI Read
 
 ## Features
 
-- Floating chat button on all public pages, or place the chat in a page with the shortcode `[scraper_chat]`.
-- Linked pages: for each enabled page, the chatbot also reads up to 3 links on the same site that it finds on that page. It reads up to 6 linked pages in total for one question. Links on a linked page are not followed.
-- Settings page (Settings > Scout): page list with on/off switches and labels, scraping service choice (rotate all free services, or one of the five), optional API key for a single service, max pages per question, chat title, welcome message.
+- Floating chat button on all public pages, or place the chat in a page with the shortcode `[scraper_chat]`. The chat widget has a liquid glass look: the panel, message bubbles, input bar, send button and launcher are frosted glass with blur and rounded corners. The look is inside the widget's shadow root, so it does not change with the site theme. The glass colours stay readable also when the browser does not paint background blur.
+- Keywords per URL: each page in the list can have keywords (words or short phrases, separated by commas). If the question contains a keyword from one or more pages, the chatbot reads only those pages. If the question contains no keyword, it reads all enabled pages. A page without keywords is not read when another page has a matching keyword. Keywords match whole words, and also a plural with "s" or "es" ("team" matches "teams").
+- Linked pages: the chatbot also reads links on the same site that it finds on each enabled page. It picks the links whose link text matches the question best: best match first, up to 3 linked pages from each enabled page and up to 6 in total for one question. Links that do not match the question are not read. Links on a linked page are not followed.
+- Settings page (Settings > Scout): page list with on/off switches, labels and keywords, scraping service choice (rotate all free services, or one of the five), optional API key for a single service, max pages per question, chat title, welcome message.
 - Test box on the settings page. When Firecrawl is the chosen service, it tells the admin when Firecrawl has no API key, or when Firecrawl does not accept the API key.
 - "Was this helpful?" thumbs up / thumbs down on every answer, with a report page (Settings > Chat Feedback).
 - Updates from this repository after the first install.
