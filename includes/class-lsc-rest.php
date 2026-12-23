@@ -117,9 +117,8 @@ class LSC_Rest {
 				$rows[] = $row;
 			}
 		}
-		// Keyword rule: if the question has a keyword of a page, use only pages
-		// with a matching keyword. No match: use all enabled pages. This runs
-		// before the max-pages cut, so a matching page is never cut off.
+		// Keywords pick the rows first, so the max-pages cut cannot drop a page
+		// that matches a keyword in the question.
 		$rows = array_values( LSC_Scraper::select_rows( $rows, $question ) );
 		$rows = array_slice( $rows, 0, max( 1, min( 20, (int) $settings['max_urls'] ) ) );
 
