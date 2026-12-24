@@ -73,6 +73,7 @@ Each push to main also builds scout.zip and puts it on the release for the versi
 
 = 1.2.23 =
 * New: Google search fallback (optional). Turn on "Search Google when the pages have no answer" and add a Serper API key under Settings > Scout. When no passage on the pages matches the question, Scout runs a Google search for the question, reads the top 3 results live and answers from them. The answer says that it comes from the web. Serper returns Google results; Google's own Custom Search JSON API is closed to new customers.
+* Includes: the chat widget glass tune from 1.2.22 is in this build.
 
 = 1.2.22 =
 * Keywords: pages without keywords are now read also when another page has a keyword that matches the question.
