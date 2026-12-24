@@ -4,7 +4,7 @@ Tags: chatbot, mcp, scraper, chat
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.24
+Stable tag: 1.2.25
 License: GPL-2.0-or-later
 
 A chatbot that reads the pages you choose in real time through a free web-scraping MCP server and answers visitor questions from them.
@@ -67,6 +67,9 @@ After the first install, WordPress checks the GitHub repository (https://github.
 Each push to main also builds scout.zip and puts it on the release for the version in this readme.txt: tag v<version> and title "Scout <version>".
 
 == Changelog ==
+
+= 1.2.25 =
+* Chat widget: the footer note and the answer meta line are a little larger and darker, so they are easier to read on the light glass.
 
 = 1.2.24 =
 * Chat widget: text contrast is fixed. The header title, the Send label and the input placeholder now reach at least 4.5:1 on the glass. The header and Send glass use a deeper blue, the sheen is a little lighter, and the placeholder is darker. The glass look stays.
