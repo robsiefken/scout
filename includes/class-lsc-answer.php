@@ -379,6 +379,9 @@ class LSC_Answer {
 			return $scored;
 		}
 
+		// More than half of the question's content words must be in a passage.
+		$needed = (int) floor( count( $terms ) / 2 ) + 1;
+
 		foreach ( $pages as $pi => $page ) {
 			// How much of the question the page title (or label) covers: 0 to 1.
 			$title_match = self::coverage( $page['title'] . ' ' . ( isset( $page['label'] ) ? $page['label'] : '' ), $terms );
@@ -390,15 +393,15 @@ class LSC_Answer {
 				$extra      = 0;
 				foreach ( $terms as $term => $weight ) {
 					$count = self::term_hits( $hay, $term );
-					if ( $count > 0 ) {
-						$chunk_hits += $weight;
-						$matched++;
-						$extra      += $weight * ( 1 + log( 1 + min( $count, 4 ) ) );
+					if ( $count < 1 ) {
+						continue;
 					}
+					$chunk_hits += $weight;
+					$matched++;
+					$extra      += $weight * ( 1 + log( 1 + min( $count, 4 ) ) );
 				}
-				// A passage must match most of the question's content words.
-				// A loose match (half or fewer of the words) is not an answer.
-				if ( $matched * 2 <= count( $terms ) ) {
+				// A loose match (half or fewer of the content words) is not an answer.
+				if ( $matched < $needed ) {
 					continue;
 				}
 				$score = ( ( $chunk_hits / $total ) * 2 ) + ( $extra / 10 ) + ( 2.0 * $title_match );
