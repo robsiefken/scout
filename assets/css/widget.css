@@ -15,6 +15,8 @@
 	--lsc-orange: #f39821;
 	--lsc-ink: #1d2b3a;
 	--lsc-muted: #4f6278;
+	/* Darker muted text for the small print (footer and meta line): keeps 7:1 or more on the light glass. */
+	--lsc-muted-strong: #33465a;
 	--lsc-line: rgba(47, 109, 179, 0.20);
 	/* Blue glass: a top sheen over a blue gradient. Shared by the launcher, the Send button and user bubbles.
 	   The blue is deep enough that white text keeps at least 4.5:1 contrast under the sheen. */
@@ -266,8 +268,8 @@
 
 .lsc-meta {
 	margin-top: 7px;
-	font-size: 12px;
-	color: var(--lsc-muted);
+	font-size: 13px;
+	color: var(--lsc-muted-strong);
 }
 
 /* Input bar and footer: strips of glass under the messages. */
@@ -342,8 +344,8 @@
 .lsc-foot {
 	flex: none;
 	padding: 0 12px 8px;
-	color: var(--lsc-muted);
-	font-size: 11px;
+	color: var(--lsc-muted-strong);
+	font-size: 12px;
 	line-height: 1.3;
 	text-align: center;
 }
